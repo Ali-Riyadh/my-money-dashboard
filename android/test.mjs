@@ -5,11 +5,11 @@ const adb = (...a) => execFileSync('adb', a, { encoding: 'utf8', maxBuffer: 1e8 
 const ok = (c, m) => { res.push((c ? 'ok   ' : 'FAIL ') + m); console.log(res.at(-1)); };
 const shot = n => fs.writeFileSync(`${OUT}/${n}.png`, execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1e8 }));
 async function start() {
-  adb('shell', `am start -W -n ${PKG}/.MainActivity`);
-  for (let i = 0; i < 40; i++) { await sleep(1500); const pid = sh(`pidof ${PKG}`).trim(); if (!pid) continue;
-    try { adb('forward', 'tcp:9333', `localabstract:webview_devtools_remote_${pid}`); const t = (await (await fetch('http://127.0.0.1:9333/json')).json()).find(x => x.url.includes('appassets')); if (!t) continue;
-      ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise((a, b) => { ws.onopen = a; ws.onerror = b; }); await sleep(500); if (await js("!!document.querySelector('main').innerText")) return; } catch (e) {} }
-  throw new Error('the app did not start');
+  const how = sh(`am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n ${PKG}/.MainActivity`), t0 = Date.now(); let last = '';
+  for (let i = 0; i < 40; i++) { await sleep(1500); const pid = sh(`pidof ${PKG}`).trim(); if (!pid) { last = 'not running'; continue; }
+    try { adb('forward', 'tcp:9333', `localabstract:webview_devtools_remote_${pid}`); const t = (await (await fetch('http://127.0.0.1:9333/json')).json()).find(x => x.url.includes('appassets')); if (!t) { last = 'no page'; continue; }
+      ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise((a, b) => { ws.onopen = a; ws.onerror = b; }); await sleep(500); if (await js("!!document.querySelector('main').innerText")) return Date.now() - t0; last = 'page is blank'; } catch (e) { last = String(e.cause || e); } }
+  throw new Error(`the app did not start (${last})\n${how}\n${top()}\npid ${sh(`pidof ${PKG}`)}`);
 }
 const js = e => new Promise((a, b) => { const n = ++id, t = setTimeout(() => b(new Error('no answer: ' + e)), 20000), f = m => { const d = JSON.parse(m.data); if (d.id !== n) return; clearTimeout(t); ws.removeEventListener('message', f); d.result.exceptionDetails ? b(new Error(JSON.stringify(d.result.exceptionDetails).slice(0, 400))) : a(d.result.result.value); }; ws.addEventListener('message', f); ws.send(JSON.stringify({ id: n, method: 'Runtime.evaluate', params: { expression: e, awaitPromise: true, returnByValue: true, userGesture: true } })); });
 const click = async s => { await js(`document.querySelector(${JSON.stringify(s)}).click()`); await sleep(700); }, text = () => js("document.querySelector('main').innerText"), tab = v => click(`[data-act=tab][data-v=${v}]`);
@@ -28,16 +28,18 @@ try {
   await tab('settings'); await sleep(800); await js('scrollTo(0,700)'); await sleep(500); shot('4-settings'); ok(!(await text()).includes('Did not work') && (await text()).includes('Automatic backup'), 'settings show the backup');
   await tab('plan'); sh('input keyevent 4'); await sleep(1200); ok((await text()).includes(B2), 'back button returns Home'); await click('[data-act=add]'); sh('input keyevent 4'); await sleep(1200); ok(!(await js("document.getElementById('dlg').open")), 'back button closes a sheet');
   sh('input keyevent 4'); await sleep(1500); ok(!top().includes(PKG), 'back on Home leaves the app'); await stop(); await start(); ok((await text()).includes(B2), 'data there after closing the app');
-  sh('pm clear com.android.chrome'); await stop(); await start(); ok((await text()).includes(B2), 'data there after clearing Chrome');
+  ok(/Success/.test(sh('pm clear com.android.chrome')), 'Chrome data cleared'); await stop(); await start(); ok((await text()).includes(B2), 'data there after clearing Chrome');
   adb('install', '-r', `${OUT}/app-debug.apk`); await start(); ok((await text()).includes(B2), 'data there after updating the app');
   await js("new Promise(r=>{localStorage.clear();const q=indexedDB.deleteDatabase('my-money-dashboard');q.onsuccess=q.onblocked=()=>r(1)})"); await stop(); await start(); ok((await text()).includes(B2), 'recovers from the second private copy if its web storage is wiped');
+  let slow = 0; for (let i = 0; i < 10; i++) { await stop(); slow = Math.max(slow, await start()); } ok((await text()).includes(B2), `opened and closed 10 times, slowest ${slow} ms with test overhead`);
   await tab('settings'); await click('[data-act=import]'); await sleep(2500); ok(/documentsui/i.test(top()), 'Import opens the phone file list'); shot('5-pick'); sh('input keyevent 4'); await sleep(1500); if (!top().includes(PKG)) { sh('input keyevent 4'); await sleep(1500); }
   await click('[data-act=export]'); await sleep(2500); ok(/documentsui/i.test(top()), 'Save backup opens the phone save window'); shot('6-save'); sh('input keyevent 4'); await sleep(1500); if (!top().includes(PKG)) { sh('input keyevent 4'); await sleep(1500); } ok((await text()).includes('No backup made yet'), 'cancelled save is not counted as a backup');
-  await click('[data-act=erase]'); await click('dialog .pri'); await sleep(3000); ok((await text()).includes('Start with'), 'erase'); ok(autoFile().d.tx.length === 3, 'an empty dashboard does not overwrite the backup file');
+  ok(top().includes(PKG), 'app is in front again'); await stop(); await start(); ok((await text()).includes(B2), 'reopens after using the save window');
+  await tab('settings'); sh('logcat -c'); await click('[data-act=erase]'); await click('dialog .pri'); await sleep(3000); ok((await text()).includes('Start with'), 'erase'); ok(autoFile().d.tx.length === 3, 'an empty dashboard does not overwrite the backup file');
   await stop(); await start(); ok((await text()).includes('Start with'), 'stays erased');
   await stop(); adb('uninstall', PKG); a = autoFile(); ok(a.d.tx.length === 3, 'backup file stays after uninstalling'); adb('install', `${OUT}/app-debug.apk`); await start(); await load(a.d); await click('dialog .pri'); await sleep(2500); ok((await text()).includes(B2), 'new install restored from that file');
   a = autoFile(); ok(a.d.tx.length === 3 && a.n === 2, 'new install makes its own backup and leaves the old one');
   adb('reboot'); await sleep(20000); adb('wait-for-device'); for (let i = 0; i < 60 && sh('getprop sys.boot_completed').trim() !== '1'; i++) await sleep(3000); await sleep(15000); await start(); ok((await text()).includes(B2), 'data there after restarting the phone');
   await stop(); adb('uninstall', PKG); adb('install', `${OUT}/app-release-test.apk`); sh('logcat -c'); adb('shell', `am start -W -n ${PKG}/.MainActivity`); await sleep(9000); shot('7-release'); ok(top().includes(PKG) && !/FATAL EXCEPTION/.test(adb('logcat', '-d')), 'release version starts'); ok(!sh('cat /proc/net/unix').includes('webview_devtools'), 'release version has debugging off');
-} catch (e) { ok(false, 'stopped: ' + (e.stack || e)); try { shot('error'); } catch (x) {} fs.writeFileSync(`${OUT}/logcat.txt`, sh('logcat -d -t 1500')); }
+} catch (e) { ok(false, 'stopped: ' + (e.stack || e)); try { shot('error'); } catch (x) {} fs.writeFileSync(`${OUT}/logcat.txt`, sh('logcat -d -t 9000')); }
 const bad = res.filter(r => r.startsWith('FAIL')).length; res.push(`${res.length} checks, ${bad} failed`); fs.writeFileSync(`${OUT}/results.txt`, res.join('\n') + '\n'); console.log(res.at(-1)); process.exit(0);
