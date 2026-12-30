@@ -1,0 +1,55 @@
+ok   previous version has data
+ok   updating over it keeps the data
+ok   version 4.1.0 for Android 16
+ok   no internet permission
+ok   opens empty
+ok   database works
+ok   backup preview
+ok   backup imported
+ok   entry added
+ok   dollar view
+ok   back to dinars
+ok   page stays clear of the phone bars (2210 of 2400)
+ok   keyboard does not cover the box (530 of 842, tNote 452)
+ok   automatic backup in Documents (1 before, 2 now, 3 entries) 
+ok   Arabic text kept in the backup
+ok   settings show the backup
+ok   back button returns Home
+ok   back button closes a sheet
+ok   back on Home leaves the app
+ok   data there after closing the app
+ok   Chrome data cleared
+ok   data there after clearing Chrome
+ok   data there after updating the app
+ok   recovers from the second private copy if its web storage is wiped
+ok   opened and closed 10 times, slowest 2213 ms with test overhead
+ok   Import opens the phone file list
+ok   Save backup opens the phone save window
+ok   cancelled save is not counted as a backup
+ok   app is in front again
+ok   reopens after using the save window
+ok   erase
+ok   an empty dashboard does not overwrite the backup file
+ok   stays erased
+ok   backup file stays after uninstalling
+ok   new install restored from that file
+ok   new install makes its own backup and leaves the old one
+ok   data there after restarting the phone
+ok   release version starts
+ok   release version has debugging off
+FAIL stopped: Error: Command failed: adb install out/app-bundle-test.apk
+adb: failed to stat out/app-bundle-test.apk: No such file or directory
+
+    at genericNodeError (node:internal/errors:983:15)
+    at wrappedFn (node:internal/errors:537:14)
+    at checkExecSyncError (node:child_process:916:11)
+    at execFileSync (node:child_process:952:15)
+    at adb (file:///home/runner/work/my-money-dashboard/my-money-dashboard/android/test.mjs:4:23)
+    at file:///home/runner/work/my-money-dashboard/my-money-dashboard/android/test.mjs:55:26
+ACTIVITY MANAGER PROCESS EXIT INFO (dumpsys activity exit-info)
+Last Timestamp of Persistence Into Persistent Storage: 2026-12-30 08:13:30.082
+      topResumedActivity=ActivityRecord{304869c u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t28}
+  ResumedActivity: ActivityRecord{304869c u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t28}
+
+ok   the app never crashed (closed 0 times by Android restarting Google services) 
+41 checks, 1 failed
