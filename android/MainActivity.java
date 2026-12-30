@@ -1,0 +1,175 @@
+package io.github.aliriyadh.mymoney;
+
+import android.app.Activity;
+import android.content.ContentResolver;
+import android.content.ContentUris;
+import android.content.ContentValues;
+import android.content.Intent;
+import android.content.pm.ApplicationInfo;
+import android.database.Cursor;
+import android.net.Uri;
+import android.os.Bundle;
+import android.provider.MediaStore;
+import android.util.AtomicFile;
+import android.view.View;
+import android.webkit.JavascriptInterface;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import java.io.ByteArrayInputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+/** Shows the dashboard from files inside the app and gives it safe places to keep data. It has no internet permission. */
+public class MainActivity extends Activity {
+  // An address that never exists on the internet (reserved by Google for this use). Never change it: the saved data belongs to it.
+  private static final String HOST = "appassets.androidplatform.net";
+  private static final String FOLDER = "Documents/My Money/", AUTO = "my-money-auto-";
+  private static final int PICK = 1, SAVE = 2, KEEP = 30;
+  private WebView web;
+  private ValueCallback<Uri[]> picked;
+  private String saveText;
+  private int saveId;
+
+  @Override protected void onCreate(Bundle state) {
+    super.onCreate(state);
+    if ((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) WebView.setWebContentsDebuggingEnabled(true);
+    web = new WebView(this);
+    WebSettings s = web.getSettings();
+    s.setJavaScriptEnabled(true);
+    s.setDomStorageEnabled(true);
+    s.setAllowFileAccess(false);
+    s.setAllowContentAccess(false);
+    web.setBackgroundColor(0xFF0F1517);
+    web.addJavascriptInterface(new Bridge(), "AndroidApp");
+    web.setWebViewClient(new WebViewClient() {
+      @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) { return serve(r.getUrl()); }
+      @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return !HOST.equals(r.getUrl().getHost()); }
+    });
+    web.setWebChromeClient(new WebChromeClient() {
+      @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
+        if (picked != null) picked.onReceiveValue(null);
+        picked = cb;
+        try {
+          startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), PICK);
+        } catch (RuntimeException e) { picked = null; return false; }
+        return true;
+      }
+    });
+    setContentView(web);
+    web.loadUrl("https://" + HOST + "/index.html");
+  }
+
+  private WebResourceResponse serve(Uri u) {
+    String path = u.getPath() == null ? "" : u.getPath().substring(Math.min(1, u.getPath().length()));
+    if (path.isEmpty()) path = "index.html";
+    if (HOST.equals(u.getHost()) && path.matches("[\\w.-]+")) {
+      try { return new WebResourceResponse(type(path), path.endsWith(".png") ? null : "utf-8", getAssets().open(path)); } catch (IOException e) { /* not one of our files */ }
+    }
+    return new WebResourceResponse("text/plain", "utf-8", 404, "Not found", Collections.emptyMap(), new ByteArrayInputStream(new byte[0]));
+  }
+  private static String type(String p) {
+    return p.endsWith(".js") ? "text/javascript" : p.endsWith(".css") ? "text/css" : p.endsWith(".html") ? "text/html" : p.endsWith(".png") ? "image/png" : "application/json";
+  }
+
+  @Override protected void onPause() { super.onPause(); web.onPause(); }
+  @Override protected void onResume() { super.onResume(); web.onResume(); }
+  @Override protected void onDestroy() { web.destroy(); super.onDestroy(); }
+  @Override public void onBackPressed() {
+    web.evaluateJavascript("!!(window.appBack && window.appBack())", handled -> { if (!"true".equals(handled)) moveTaskToBack(true); });
+  }
+
+  @Override protected void onActivityResult(int code, int result, Intent data) {
+    Uri uri = result == RESULT_OK && data != null ? data.getData() : null;
+    if (code == PICK && picked != null) {
+      picked.onReceiveValue(uri == null ? null : new Uri[] { uri });
+      picked = null;
+    } else if (code == SAVE && saveText != null) {
+      boolean ok = false;
+      if (uri != null) try { write(uri, saveText); ok = true; } catch (Exception e) { /* reported as not saved */ }
+      saveText = null;
+      web.evaluateJavascript("nativeDone(" + saveId + "," + ok + ")", null);
+    }
+  }
+
+  private void write(Uri uri, String text) throws IOException {
+    try (OutputStream o = getContentResolver().openOutputStream(uri, "wt")) {
+      if (o == null) throw new IOException("cannot open");
+      o.write(text.getBytes(StandardCharsets.UTF_8));
+    }
+  }
+
+  /** What the page may ask for. Only the app's own files are ever loaded, so nothing else can call these. */
+  private class Bridge {
+    private AtomicFile copy() { return new AtomicFile(new File(getFilesDir(), "money.json")); }
+
+    @JavascriptInterface public synchronized boolean keepCopy(String text) {
+      AtomicFile f = copy();
+      FileOutputStream o = null;
+      try { o = f.startWrite(); o.write(text.getBytes(StandardCharsets.UTF_8)); f.finishWrite(o); return true; }
+      catch (IOException e) { if (o != null) f.failWrite(o); return false; }
+    }
+    @JavascriptInterface public synchronized String readCopy() {
+      try { return new String(copy().readFully(), StandardCharsets.UTF_8); } catch (IOException e) { return ""; }
+    }
+
+    /** One file per day in Documents. The newest 30 made by this install are kept. */
+    @JavascriptInterface public synchronized String autoBackup(String name, String text) {
+      if (!name.matches("my-money-auto-\\d{4}-\\d\\d-\\d\\d\\.json")) return "bad name";
+      try {
+        ContentResolver c = getContentResolver();
+        Uri files = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), today = null;
+        List<Uri> mine = new ArrayList<>();
+        String day = name.substring(0, name.length() - 5);
+        try (Cursor q = c.query(files, new String[] { MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME },
+            MediaStore.MediaColumns.RELATIVE_PATH + "=? AND " + MediaStore.MediaColumns.DISPLAY_NAME + " LIKE ? AND " + MediaStore.MediaColumns.OWNER_PACKAGE_NAME + "=?",
+            new String[] { FOLDER, AUTO + "%", getPackageName() }, MediaStore.MediaColumns.DISPLAY_NAME + " DESC")) {
+          while (q != null && q.moveToNext()) {
+            Uri u = ContentUris.withAppendedId(files, q.getLong(0));
+            mine.add(u);
+            if (today == null && q.getString(1).startsWith(day)) today = u;
+          }
+        }
+        if (today != null) try { write(today, text); return ""; } catch (Exception e) { /* deleted by hand: make a new one */ }
+        ContentValues v = new ContentValues();
+        v.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
+        v.put(MediaStore.MediaColumns.MIME_TYPE, "application/json");
+        v.put(MediaStore.MediaColumns.RELATIVE_PATH, FOLDER);
+        Uri u = c.insert(files, v);
+        if (u == null) return "no file";
+        write(u, text);
+        for (int i = KEEP - 1; i < mine.size(); i++) c.delete(mine.get(i), null, null);
+        return "";
+      } catch (Exception e) { return e.getClass().getSimpleName(); }
+    }
+
+    /** Opens the phone's own "save as" window. */
+    @JavascriptInterface public void saveFile(int id, String name, String type, String text) {
+      runOnUiThread(() -> {
+        saveId = id; saveText = text;
+        try {
+          startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(type).putExtra(Intent.EXTRA_TITLE, name), SAVE);
+        } catch (RuntimeException e) { saveText = null; web.evaluateJavascript("nativeDone(" + id + ",false)", null); }
+      });
+    }
+
+    @JavascriptInterface public void setBars(boolean dark) {
+      runOnUiThread(() -> {
+        getWindow().setStatusBarColor(dark ? 0xFF0F1517 : 0xFFEEF2F3);
+        getWindow().setNavigationBarColor(dark ? 0xFF182023 : 0xFFFFFFFF);
+        web.setBackgroundColor(dark ? 0xFF0F1517 : 0xFFEEF2F3);
+        getWindow().getDecorView().setSystemUiVisibility(dark ? 0 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+      });
+    }
+  }
+}

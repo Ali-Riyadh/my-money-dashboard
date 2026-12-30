@@ -1,0 +1,34 @@
+#!/bin/bash
+# Builds the app with the Android SDK tools only. Usage: build.sh out-folder
+# Makes app-debug.apk (for testing) and app-unsigned.apk (signed privately, never on GitHub).
+set -euo pipefail
+cd "$(dirname "$0")"
+OUT=$1; mkdir -p "$OUT"; OUT=$(cd "$OUT" && pwd)
+TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/3[4-9]* | sort -V | tail -1); JAR="$ANDROID_HOME/platforms/android-34/android.jar"
+W=$(mktemp -d); mkdir -p "$W"/res/{values,xml,mipmap-anydpi-v26,drawable-nodpi} "$W/assets" "$W/classes" "$W/dex"
+cp ../index.html ../app.css ../icon-192.png ../apple-touch-icon.png ../manifest.webmanifest "$W/assets/"
+for f in ../*.js; do [ "$f" = ../sw.js ] || cp "$f" "$W/assets/"; done
+cp ic_fg.png "$W/res/drawable-nodpi/"
+cat > "$W/res/values/v.xml" <<X
+<resources><color name="brand">#0F766E</color><color name="dark">#0F1517</color><style name="App" parent="@android:style/Theme.Material.NoActionBar"><item name="android:windowBackground">@color/dark</item><item name="android:statusBarColor">@color/dark</item><item name="android:navigationBarColor">@color/dark</item></style></resources>
+X
+cat > "$W/res/mipmap-anydpi-v26/ic_launcher.xml" <<X
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android"><background android:drawable="@color/brand"/><foreground android:drawable="@drawable/ic_fg"/></adaptive-icon>
+X
+cat > "$W/res/xml/no_transfer.xml" <<X
+<data-extraction-rules><cloud-backup><exclude domain="root"/><exclude domain="file"/><exclude domain="database"/><exclude domain="sharedpref"/></cloud-backup><device-transfer><exclude domain="root"/><exclude domain="file"/><exclude domain="database"/><exclude domain="sharedpref"/></device-transfer></data-extraction-rules>
+X
+"$TOOLS/aapt2" compile --dir "$W/res" -o "$W/res.zip"
+javac -nowarn -source 8 -target 8 -bootclasspath "$JAR" -d "$W/classes" MainActivity.java
+"$TOOLS/d8" --release --min-api 29 --lib "$JAR" --output "$W/dex" $(find "$W/classes" -name '*.class')
+make() { # name, extra aapt2 options
+  "$TOOLS/aapt2" link -I "$JAR" --manifest AndroidManifest.xml -A "$W/assets" ${2:-} -o "$W/$1.raw.apk" "$W/res.zip"
+  (cd "$W/dex" && zip -q "$W/$1.raw.apk" classes.dex)
+  "$TOOLS/zipalign" -f 4 "$W/$1.raw.apk" "$OUT/$1.apk"
+}
+make app-debug --debug-mode; make app-unsigned
+keytool -genkeypair -keystore "$W/k" -storepass testtest -alias t -keyalg RSA -keysize 2048 -validity 9999 -dname CN=test 2>/dev/null
+cp "$OUT/app-unsigned.apk" "$OUT/app-release-test.apk"
+for f in app-debug app-release-test; do "$TOOLS/apksigner" sign --v4-signing-enabled false --ks "$W/k" --ks-pass pass:testtest "$OUT/$f.apk"; done
+cp "$TOOLS/lib/apksigner.jar" "$OUT/"
+"$TOOLS/aapt2" dump badging "$OUT/app-unsigned.apk" | grep -E "package|sdk|permission|label=" | head
