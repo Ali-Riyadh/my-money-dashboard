@@ -29,6 +29,7 @@ make() { # name, extra aapt2 options
 make app-debug --debug-mode; make app-unsigned
 keytool -genkeypair -keystore "$W/k" -storepass testtest -alias t -keyalg RSA -keysize 2048 -validity 9999 -dname CN=test 2>/dev/null
 cp "$OUT/app-unsigned.apk" "$OUT/app-release-test.apk"
-for f in app-debug app-release-test; do "$TOOLS/apksigner" sign --v4-signing-enabled false --ks "$W/k" --ks-pass pass:testtest "$OUT/$f.apk"; done
+cp previous-debug.apk "$OUT/previous-debug.apk" # the last version, to test updating over it
+for f in app-debug app-release-test previous-debug; do "$TOOLS/apksigner" sign --v4-signing-enabled false --ks "$W/k" --ks-pass pass:testtest "$OUT/$f.apk"; done
 cp "$TOOLS/lib/apksigner.jar" "$OUT/"
 "$TOOLS/aapt2" dump badging "$OUT/app-unsigned.apk" | grep -E "package|sdk|permission|label=" | head

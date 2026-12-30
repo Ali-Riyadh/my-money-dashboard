@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- No permissions at all: the app cannot reach the internet. -->
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.aliriyadh.mymoney" android:versionCode="1" android:versionName="3.2.0">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.aliriyadh.mymoney" android:versionCode="2" android:versionName="4.0.0">
   <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="34" />
-  <application android:label="My Money" android:icon="@mipmap/ic_launcher" android:allowBackup="false" android:dataExtractionRules="@xml/no_transfer" android:usesCleartextTraffic="false" android:theme="@style/App">
+  <application android:label="Purselight" android:icon="@mipmap/ic_launcher" android:allowBackup="false" android:dataExtractionRules="@xml/no_transfer" android:usesCleartextTraffic="false" android:theme="@style/App">
     <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask" android:windowSoftInputMode="adjustResize" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode|density|fontScale|locale|layoutDirection">
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />

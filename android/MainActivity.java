@@ -34,7 +34,7 @@ import java.util.List;
 public class MainActivity extends Activity {
   // An address that never exists on the internet (reserved by Google for this use). Never change it: the saved data belongs to it.
   private static final String HOST = "appassets.androidplatform.net";
-  private static final String FOLDER = "Documents/My Money/", AUTO = "my-money-auto-";
+  private static final String FOLDER = "Documents/Purselight/", AUTO = "purselight-auto-";
   private static final int PICK = 1, SAVE = 2, KEEP = 30;
   private WebView web;
   private ValueCallback<Uri[]> picked;
@@ -125,7 +125,7 @@ public class MainActivity extends Activity {
 
     /** One file per day in Documents. The newest 30 made by this install are kept. */
     @JavascriptInterface public synchronized String autoBackup(String name, String text) {
-      if (!name.matches("my-money-auto-\\d{4}-\\d\\d-\\d\\d\\.json")) return "bad name";
+      if (!name.matches("purselight-auto-\\d{4}-\\d\\d-\\d\\d\\.json")) return "bad name";
       try {
         ContentResolver c = getContentResolver();
         Uri files = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), today = null;
