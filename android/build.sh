@@ -4,7 +4,7 @@
 set -euo pipefail
 OUT=$1; mkdir -p "$OUT"; OUT=$(cd "$OUT" && pwd)
 cd "$(dirname "$0")"
-TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/3[4-9]* | sort -V | tail -1); JAR="$ANDROID_HOME/platforms/android-34/android.jar"
+TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/3[4-9]* | sort -V | tail -1); JAR="$ANDROID_HOME/platforms/android-36/android.jar"
 W=$(mktemp -d); mkdir -p "$W"/res/{values,xml,mipmap-anydpi-v26,drawable-nodpi} "$W/assets" "$W/classes" "$W/dex"
 cp ../index.html ../app.css ../icon-192.png ../apple-touch-icon.png ../manifest.webmanifest "$W/assets/"
 for f in ../*.js; do [ "$f" = ../sw.js ] || cp "$f" "$W/assets/"; done
@@ -32,4 +32,11 @@ cp "$OUT/app-unsigned.apk" "$OUT/app-release-test.apk"
 cp previous-debug.apk "$OUT/previous-debug.apk" # the last version, to test updating over it
 for f in app-debug app-release-test previous-debug; do "$TOOLS/apksigner" sign --v4-signing-enabled false --ks "$W/k" --ks-pass pass:testtest "$OUT/$f.apk"; done
 cp "$TOOLS/lib/apksigner.jar" "$OUT/"
+# The Google Play file (app bundle), plus an apk made from it the way Google Play does, for testing
+"$TOOLS/aapt2" link --proto-format -I "$JAR" --manifest AndroidManifest.xml -A "$W/assets" -o "$W/base.zip" "$W/res.zip"
+mkdir -p "$W/base/manifest" "$W/base/dex"; (cd "$W/base" && unzip -q ../base.zip && mv AndroidManifest.xml manifest/ && cp ../dex/classes.dex dex/ && zip -qr ../module.zip .)
+java -jar "$BUNDLETOOL" build-bundle --modules="$W/module.zip" --output="$OUT/app-unsigned.aab"
+java -jar "$BUNDLETOOL" validate --bundle="$OUT/app-unsigned.aab" > "$OUT/bundle-check.txt"
+java -jar "$BUNDLETOOL" build-apks --bundle="$OUT/app-unsigned.aab" --output="$W/u.apks" --mode=universal --ks="$W/k" --ks-pass=pass:testtest --ks-key-alias=t --aapt2="$TOOLS/aapt2"
+unzip -qp "$W/u.apks" universal.apk > "$OUT/app-bundle-test.apk"
 "$TOOLS/aapt2" dump badging "$OUT/app-unsigned.apk" | grep -E "package|sdk|permission|label=" | head

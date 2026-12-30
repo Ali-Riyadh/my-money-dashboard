@@ -11,7 +11,11 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.provider.MediaStore;
 import android.util.AtomicFile;
+import android.graphics.Insets;
+import android.os.Build;
+import android.view.Gravity;
 import android.view.View;
+import android.view.WindowInsets;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -20,6 +24,7 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
 import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -37,6 +42,8 @@ public class MainActivity extends Activity {
   private static final String FOLDER = "Documents/Purselight/", AUTO = "purselight-auto-";
   private static final int PICK = 1, SAVE = 2, KEEP = 30;
   private WebView web;
+  private FrameLayout frame;
+  private View strip; // fills the space behind the phone's navigation bar
   private ValueCallback<Uri[]> picked;
   private String saveText;
   private int saveId;
@@ -66,8 +73,35 @@ public class MainActivity extends Activity {
         return true;
       }
     });
-    setContentView(web);
+    frame = new FrameLayout(this);
+    strip = new View(this);
+    frame.addView(web, new FrameLayout.LayoutParams(-1, -1));
+    frame.addView(strip, new FrameLayout.LayoutParams(-1, 0, Gravity.BOTTOM));
+    paint(true);
+    setContentView(frame);
+    if (Build.VERSION.SDK_INT >= 30) {
+      // Newer Android draws apps behind the bars. Keep the page clear of the bars, the camera cut-out and the keyboard.
+      getWindow().setDecorFitsSystemWindows(false);
+      frame.setOnApplyWindowInsetsListener((v, all) -> {
+        Insets bars = all.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout()), keys = all.getInsets(WindowInsets.Type.ime());
+        FrameLayout.LayoutParams p = (FrameLayout.LayoutParams) web.getLayoutParams(), q = (FrameLayout.LayoutParams) strip.getLayoutParams();
+        p.setMargins(bars.left, bars.top, bars.right, Math.max(bars.bottom, keys.bottom));
+        q.height = bars.bottom;
+        web.setLayoutParams(p);
+        strip.setLayoutParams(q);
+        return WindowInsets.CONSUMED;
+      });
+    }
     web.loadUrl("https://" + HOST + "/index.html");
+  }
+
+  private void paint(boolean dark) {
+    int page = dark ? 0xFF0F1517 : 0xFFEEF2F3, card = dark ? 0xFF182023 : 0xFFFFFFFF;
+    getWindow().setStatusBarColor(page);
+    getWindow().setNavigationBarColor(card);
+    web.setBackgroundColor(page);
+    frame.setBackgroundColor(page);
+    strip.setBackgroundColor(card);
   }
 
   private WebResourceResponse serve(Uri u) {
@@ -165,9 +199,7 @@ public class MainActivity extends Activity {
 
     @JavascriptInterface public void setBars(boolean dark) {
       runOnUiThread(() -> {
-        getWindow().setStatusBarColor(dark ? 0xFF0F1517 : 0xFFEEF2F3);
-        getWindow().setNavigationBarColor(dark ? 0xFF182023 : 0xFFFFFFFF);
-        web.setBackgroundColor(dark ? 0xFF0F1517 : 0xFFEEF2F3);
+        paint(dark);
         getWindow().getDecorView().setSystemUiVisibility(dark ? 0 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
       });
     }
