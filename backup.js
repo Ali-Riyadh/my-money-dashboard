@@ -4,7 +4,7 @@ import { today, sum } from './util.js';
 import { balance, catName } from './finance.js';
 import { native } from './native.js';
 
-export const backupText = S => JSON.stringify({ app: 'my-money-dashboard', exportedAt: new Date().toISOString(), ...S }, null, 1);
+export const backupText = S => JSON.stringify({ app: 'purselight', exportedAt: new Date().toISOString(), ...S }, null, 1);
 
 /* Reads a backup from any version. Throws a plain-language error instead of accepting something doubtful. */
 export function readBackup(text) {
@@ -17,11 +17,11 @@ export function readBackup(text) {
 }
 export function summary(S) {
   const dates = S.tx.map(t => t.date).sort();
-  return { entries: S.tx.length, first: dates[0] || '', last: dates[dates.length - 1] || '', balance: balance(S), income: sum(S.tx.filter(t => t.type === 'inc')), spending: sum(S.tx.filter(t => t.type === 'exp')), salary: S.salary, budget: S.budget, bills: S.bills.length, goals: S.goals.length, rules: S.rules.length, cats: S.cats.length, unread: S.unread.length };
+  return { base: S.base, entries: S.tx.length, first: dates[0] || '', last: dates[dates.length - 1] || '', balance: balance(S), income: sum(S.tx.filter(t => t.type === 'inc')), spending: sum(S.tx.filter(t => t.type === 'exp')), salary: S.salary, budget: S.budget, bills: S.bills.length, goals: S.goals.length, rules: S.rules.length, cats: S.cats.length, unread: S.unread.length };
 }
 const cell = s => { s = String(s).replace(/\r?\n/g, ' '); if (/^[=+\-@\t]/.test(s)) s = "'" + s; return `"${s.replace(/"/g, '""')}"`; };
-export const csvText = S => '\ufeffDate,Type,Category,Description,Details,Amount IQD\r\n' + [...S.tx].sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id)
-  .map(t => [t.date, t.type === 'inc' ? 'Income' : 'Spending', t.type === 'inc' ? '' : cell(catName(S, t.cat)), cell(t.note), cell(t.desc || ''), t.type === 'inc' ? t.amount : -t.amount].join(',')).join('\r\n');
+export const csvText = S => '\ufeffDate,Type,Category,Description,Details,Amount ' + S.base + ',Paid amount,Paid currency\r\n' + [...S.tx].sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id)
+  .map(t => [t.date, t.type === 'inc' ? 'Income' : 'Spending', t.type === 'inc' ? '' : cell(catName(S, t.cat)), cell(t.note), cell(t.desc || ''), t.type === 'inc' ? t.amount : -t.amount, t.orig ? t.orig.amount : t.amount, t.orig ? t.orig.cur : S.base].join(',')).join('\r\n');
 
 /* On a phone the share sheet opens when the browser allows that file type, otherwise it is a download. */
 export async function giveFile(name, type, text) {
@@ -32,4 +32,4 @@ export async function giveFile(name, type, text) {
   }
   const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 6e4); return true;
 }
-export const backupName = () => `money-backup-${today()}.json`;
+export const backupName = () => `purselight-backup-${today()}.json`;

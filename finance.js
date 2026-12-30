@@ -93,15 +93,16 @@ export function alerts(S) {
 
 /* advice, only when there is enough real history to base it on */
 export function suggestions(S) {
+  const small = S.view === 'USD' ? 7 : 10000; // changes below this are not worth a tip
   const ym = cur(S), f = figures(S, ym), out = [], m = month(S, ym), nonBill = sum(m.tx.filter(t => t.type === 'exp' && !t.bill && t.date <= today()));
   if (f.budget && f.dayN >= 7 && f.exp <= f.budget && nonBill) {
     const end = nonBill / f.dayN * f.dim + (f.exp - sum(m.tx.filter(t => t.type === 'exp' && !t.bill))) + f.reserved;
     if (end > f.budget * 1.02) out.push({ text: `At this pace ${mLong(ym)} ends near ${fmt(end)}, which is ${fmt(end - f.budget)} over budget. Keeping to ${fmt(Math.max(0, f.left / f.dl))} a day avoids that.` });
   }
   const rows = S.cats.map(c => ({ c, now: m.cats[c.id] || 0, avg: usual(S, ym, c.id) }));
-  const up = rows.filter(r => r.avg && r.now > r.avg * 1.2 && r.now - r.avg >= 10000).sort((a, b) => b.now - b.avg - a.now + a.avg)[0];
+  const up = rows.filter(r => r.avg && r.now > r.avg * 1.2 && r.now - r.avg >= small).sort((a, b) => b.now - b.avg - a.now + a.avg)[0];
   if (up) out.push({ text: `${up.c.name} is ${fmt(up.now - up.avg)} above your usual ${fmt(up.avg)} a month.`, act: 'cat', v: up.c.id, go: 'See entries' });
-  const lim = rows.filter(r => !r.c.limit && r.avg >= 20000 && r.c.id !== 'other').sort((a, b) => b.avg - a.avg)[0];
+  const lim = rows.filter(r => !r.c.limit && r.avg >= small * 2 && r.c.id !== 'other').sort((a, b) => b.avg - a.avg)[0];
   if (lim) out.push({ text: `You usually spend about ${fmt(lim.avg)} a month on ${lim.c.name}. A budget would warn you early.`, act: 'category', v: lim.c.id, go: 'Set budget' });
   if (S.saveTarget && m.inc && f.saved < S.saveTarget) out.push({ text: `You have kept ${fmt(f.saved)} of this month's income, ${fmt(S.saveTarget - f.saved)} short of your savings target.` });
   for (const g of S.goals) if (g.by && g.saved < g.target) {

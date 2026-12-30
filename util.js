@@ -2,20 +2,28 @@
 export const $ = id => document.getElementById(id);
 export const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-let hidden = false;
+let hidden = false, unit = 'IQD';
 export const setHidden = v => { hidden = !!v; };
-export const plain = n => Math.round(n).toLocaleString('en-US').replace(/^-0$/, '0');
-export const fmt = n => hidden ? '•••••' : plain(n);
+export const setUnit = c => { unit = c; };
+export const unitName = () => unit;
+export const roundU = (n, u = unit) => u === 'USD' ? Math.round(n * 100) / 100 : Math.round(n);
+export const plain = (n, u = unit) => (u === 'USD' ? n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : Math.round(n).toLocaleString('en-US')).replace(/^-(0|0\.00)$/, '$1');
+export const fmt = (n, u = unit) => hidden ? '•••••' : u === 'USD' ? plain(n, u).replace(/^(-?)/, '$1$') : plain(n, u);
+export const withCur = (n, u = unit) => fmt(n, u) + (u === 'IQD' ? ' IQD' : '');
 export const short = n => {
   if (hidden) return '•••';
-  const a = Math.abs(n), s = n < 0 ? '−' : '';
+  const a = Math.abs(n), s = (n < 0 ? '−' : '') + (unit === 'USD' ? '$' : '');
   if (a >= 999500) return s + +(a / 1e6).toFixed(a >= 1e7 ? 0 : 1) + 'M';
   return s + (a >= 1e3 ? Math.round(a / 1e3) + 'K' : Math.round(a));
 };
 // Arabic-Indic and Persian digits to 0-9
 export const latin = s => String(s).replace(/[٠-٩]/g, c => c.charCodeAt(0) - 1632).replace(/[۰-۹]/g, c => c.charCodeAt(0) - 1776);
 export const MAX_AMOUNT = 999999999999;
-export const num = s => Math.min(MAX_AMOUNT, +latin(s).replace(/\D/g, '') || 0);
+const digits = (s, u) => { s = latin(s).replace(/٫/g, '.').replace(u === 'USD' ? /[^\d.]/g : /\D/g, ''); if (u !== 'USD') return s; const [a, ...b] = s.split('.'); return b.length ? a + '.' + b.join('').slice(0, 2) : a; };
+export const num = (s, u = 'IQD') => Math.min(MAX_AMOUNT, +digits(s, u) || 0);
+/* Adds thousands separators while typing, and keeps a decimal point for dollars */
+export const typing = (s, u) => { const d = digits(s, u); if (u !== 'USD') return +d ? plain(num(d), 'IQD') : ''; const [a, b] = d.split('.'); return !d ? '' : (+a || 0).toLocaleString('en-US') + (b === undefined ? '' : '.' + b); };
+export const val = id => { const e = $(id); return num(e.value, e.dataset.u); };
 export const sum = (a, f = t => t.amount) => a.reduce((x, t) => x + f(t), 0);
 
 export const pad = n => String(n).padStart(2, '0');

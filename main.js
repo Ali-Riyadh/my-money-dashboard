@@ -1,5 +1,5 @@
 // Connects taps and typing to the rest of the app, and draws the current screen.
-import { $, esc, num, plain, latin, setHidden, fmt, today, shift, uid, plural, mLong } from './util.js';
+import { $, esc, num, plain, val, roundU, typing, unitName, setUnit, latin, setHidden, fmt, today, shift, uid, plural, mLong } from './util.js';
 import { store, onChange, init, commit, replaceAll, snapshot, listSnaps, getSnap, startDemo, stopDemo, askPersist, reload, autoBackup } from './store.js';
 import { blank } from './model.js';
 import * as F from './finance.js';
@@ -8,11 +8,12 @@ import * as Sh from './sheets.js';
 import { backupText, backupName, readBackup, csvText, giveFile } from './backup.js';
 import * as lock from './lock.js';
 import { pwa, start as startPwa, install, applyUpdate } from './pwa.js';
-import { probe } from './charts.js';
+import { probe, pickSegment } from './charts.js';
+import { V, save, otherOf } from './currency.js';
 import { sample } from './sample.js';
 import { native } from './native.js';
 
-const S = () => store.S, by = (k, v) => S()[k].find(x => String(x.id) === String(v)), main = $('main'); let locked = false, lastDay = today(), lastCur = '';
+const S = V, raw = () => store.S, by = (k, v) => S()[k].find(x => String(x.id) === String(v)), main = $('main'); let locked = false, lastDay = today(), lastCur = '';
 
 /* ---------- drawing ---------- */
 function look() {
@@ -23,11 +24,12 @@ function look() {
 function render() {
   if (locked) return;
   if (store.blocked) return blockedScreen();
-  setHidden(S().hide); look(); lastCur = F.cur(S());
+  setHidden(S().hide); setUnit(S().view); look(); lastCur = F.cur(S());
   main.innerHTML = screens[ui.tab](S());
   document.querySelectorAll('nav [data-v],#gear').forEach(b => b.dataset.v === ui.tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   $('eye').setAttribute('aria-label', S().hide ? 'Show amounts' : 'Hide amounts');
   $('eye').innerHTML = `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>${S().hide ? '<path d="M4 20L20 4"/>' : ''}</svg>`;
+  $('cur').textContent = S().view === 'USD' ? '$' : 'IQD'; $('cur').setAttribute('aria-label', `Amounts in ${S().view}. Switch currency`);
   chrome();
 }
 function chrome() {
@@ -37,7 +39,7 @@ function chrome() {
     + (store.demo ? '' : store.notices.map((n, i) => `<div class="banner">${esc(n)}<button class="txt" data-act="notice" data-v="${i}">OK</button></div>`).join(''));
 }
 function blockedScreen() {
-  look(); document.querySelector('nav').hidden = true; $('gear').hidden = $('eye').hidden = $('status').hidden = true;
+  look(); document.querySelector('nav').hidden = true; $('gear').hidden = $('eye').hidden = $('status').hidden = $('cur').hidden = true;
   main.innerHTML = `<div class="hero" style="padding-top:20px"><div class="v" style="font-size:28px">Your data is safe, but this version cannot open it</div><p>${esc(store.blockedWhy || 'It was saved by a newer version of the dashboard. Update the app, then open it again.')}</p><p>Nothing has been changed. Save a copy of the original data now, and keep using the earlier file until this is fixed.</p><div class="acts"><button class="pri" data-act="saveraw">Save original data</button></div></div>`;
 }
 function go(tab, push = true) {
@@ -50,6 +52,8 @@ async function details() {
   ui.snaps = await listSnaps().catch(() => []); try { ui.usage = (await navigator.storage.estimate()).usage; } catch (e) { ui.usage = null; }
   const el = document.activeElement; if (ui.tab === 'settings' && !(el && el.tagName === 'INPUT')) { const y = scrollY; render(); scrollTo(0, y); }
 }
+/* Only how amounts are shown changes. The first time, the rate is asked for. */
+async function setView(v) { if (v === S().view) return; const set = () => commit({ main: { view: v } }); if (v !== raw().base && !raw().rate) return Sh.rateSheet(set); await set(); }
 const showOnly = f => { ui.filter = { ...F.NO_FILTER, ...f }; ui.shown = 100; if (ui.tab !== 'activity') try { history.pushState({ tab: 'activity' }, ''); } catch (e) {} ui.tab = 'activity'; render(); scrollTo(0, 0); };
 const press = b => b.parentElement.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b));
 const { saveAs, toast } = Sh;
@@ -63,7 +67,10 @@ const A = {
   cat: v => showOnly({ cat: v }), catall: v => showOnly(ui.range === 'year' ? { cat: v, yr: String(ui.year) } : { cat: v, yr: 'all' }),
   filters: () => Sh.filterSheet(n => { ui.filter = n; ui.shown = 100; render(); }), nofilter() { ui.filter = { ...F.NO_FILTER, q: ui.filter.q }; render(); }, ftype(v, b) { Sh.sheet.ftype = v; press(b); },
   type(v, b) { Sh.sheet.type = v; press(b); $('catbox').hidden = v === 'inc'; }, chip(v, b) { Sh.sheet.cat = v; Sh.sheet.touched = true; press(b); },
-  note(v) { $('tAmt').value = plain(num(String(num($('tAmt').value) + +v))); }, noteclear() { $('tAmt').value = ''; }, dir(v, b) { Sh.sheet.dir = +v; press(b); },
+  note(v) { const a = $('tAmt'); a.value = plain(Math.min(999999999999, val('tAmt') + +v), a.dataset.u); Sh.entryNote(); }, noteclear() { $('tAmt').value = ''; Sh.entryNote(); }, tcur(v, b) { press(b); Sh.entryCur(v); },
+  day: v => showOnly({ from: v, to: v }),
+  view: v => setView(v), cur: () => setView(otherOf(S().view)), rate: () => Sh.rateSheet(),
+  base: v => commit({ main: { base: v, view: v } }), dir(v, b) { Sh.sheet.dir = +v; press(b); },
   deltx: v => saveAs({ del: [+v] }, 'Entry deleted'),
   rule: v => Sh.ruleSheet(by('rules', v)), delrule: v => saveAs({ main: { rules: S().rules.filter(r => String(r.id) !== v) } }, 'Will not repeat again, past entries kept'),
   budget: v => Sh.budgetSheet(v), target: Sh.targetSheet, budgetreset(v) { const b = { ...S().budgets }; delete b[v]; return saveAs({ main: { budgets: b } }, 'Using the usual budget'); },
@@ -75,15 +82,15 @@ const A = {
     const fix = x => x.cat === v ? { ...x, cat: 'other' } : x; await snapshot('Before deleting a category');
     return saveAs({ main: { cats: S().cats.filter(c => c.id !== v), bills: S().bills.map(fix), rules: S().rules.map(fix) }, put: S().tx.filter(t => t.cat === v).map(fix) }, 'Category deleted, its entries moved to Other');
   },
-  salary: () => Sh.salarySheet(() => go('home')), salarymore: () => Sh.salarySheet(() => go('home'), true),
+  salary: () => Sh.salarySheet(() => go('home')),
   cyclereset(v) {
     const cycles = { ...S().cycles }; delete cycles[v]; // the salary stays in the month it was added for
     return saveAs({ main: { cycles }, put: F.month(S(), v).tx.filter(t => t.salary && t.date < v + '-01').map(t => ({ ...t, budgetMonth: v })) }, 'Budget starts on the 1st');
   },
   older: async () => { const put = store.older; await saveAs({ put }, `${plural(put.length, 'entry', 'entries')} added`); store.older = null; render(); }, olderno() { store.older = null; render(); },
   snooze: () => commit({ main: { snooze: today() } }), notice(v) { store.notices.splice(+v, 1); chrome(); },
-  async export() { if (await giveFile(backupName(), 'application/json', backupText({ ...S(), lastBackup: today() }))) { await commit({ main: { lastBackup: today() } }); toast('Backup file created'); } },
-  async csv() { if (await giveFile(`money-${today()}.csv`, 'text/csv', csvText(S()))) toast('CSV file created'); },
+  async export() { if (await giveFile(backupName(), 'application/json', backupText({ ...raw(), lastBackup: today() }))) { await commit({ main: { lastBackup: today() } }); toast('Backup file created'); } },
+  async csv() { if (await giveFile(`purselight-${today()}.csv`, 'text/csv', csvText(raw()))) toast('CSV file created'); },
   import: () => $('file').click(),
   erase: () => Sh.ask('Erase everything?', `This removes all ${plural(S().tx.length, 'entry', 'entries')}, bills, goals and settings from the app. A restore point stays on this phone, but save a backup file first to be sure.`, 'Erase everything', async () => { const prev = await replaceAll(blank(), 'Before erasing everything'); swapped('Everything erased')(prev); }),
   async snapnow() { await snapshot('Made by you'); await details(); toast('Restore point made'); },
@@ -94,7 +101,7 @@ const A = {
     try { next = readBackup(raw); } catch (e) { return Sh.open('This copy cannot be restored', `<p>${esc(e.message)} You can still save it as a file.</p><div class="acts">${dl}</div>`, null); }
     Sh.previewSheet(next, 'Go back to this point?', 'Before going back', swapped('Restored'), dl);
   },
-  snapfile: () => giveFile(`money-restore-point-${today()}.json`, 'application/json', ui.raw), saveraw: () => giveFile(`money-original-${today()}.json`, 'application/json', store.blocked),
+  snapfile: () => giveFile(`purselight-restore-point-${today()}.json`, 'application/json', ui.raw), saveraw: () => giveFile(`purselight-original-${today()}.json`, 'application/json', store.blocked),
   async persist() { const ok = await askPersist(); render(); toast(ok ? 'Protected from automatic cleanup' : 'The browser said no for now. Installing the app usually helps.'); },
   demo() { startDemo(sample()); go('home'); }, async undemo() { await stopDemo(); $('toast').hidden = true; go('home'); },
   install, update: applyUpdate,
@@ -113,7 +120,7 @@ function showLock(code = false) {
   locked = true; if (Sh.isOpen()) Sh.close(); main.innerHTML = ''; $('toast').hidden = true; look();
   document.querySelector('header').inert = document.querySelector('nav').inert = true;
   $('lock').hidden = false;
-  $('lock').innerHTML = `<form><h2>My Money is locked</h2><label for="pin">${code ? 'Recovery code' : 'PIN'}</label><input id="pin" class="${code ? 'code' : ''}" ${code ? 'autocapitalize="characters"' : 'type="password" inputmode="numeric" maxlength="10"'} autocomplete="off" enterkeyhint="go"><p class="err" role="alert" hidden></p><div class="acts"><button class="pri">Open</button></div><button type="button" class="txt" data-act="${code ? 'usepin' : 'usecode'}">${code ? 'Use the PIN' : 'Forgot the PIN?'}</button></form>`;
+  $('lock').innerHTML = `<form><h2>Purselight is locked</h2><label for="pin">${code ? 'Recovery code' : 'PIN'}</label><input id="pin" class="${code ? 'code' : ''}" ${code ? 'autocapitalize="characters"' : 'type="password" inputmode="numeric" maxlength="10"'} autocomplete="off" enterkeyhint="go"><p class="err" role="alert" hidden></p><div class="acts"><button class="pri">Open</button></div><button type="button" class="txt" data-act="${code ? 'usepin' : 'usecode'}">${code ? 'Use the PIN' : 'Forgot the PIN?'}</button></form>`;
   $('pin').focus();
 }
 async function unlock() {
@@ -138,28 +145,29 @@ document.addEventListener('click', async e => {
 });
 document.addEventListener('submit', e => e.preventDefault());
 async function saveSetup() {
-  const s = S(), bal = num($('sBal').value), budget = num($('sBud').value), first = !s.tx.length && !s.rev, m = { salary: num($('sSal').value), budget, budgets: keep(budget) };
-  if (bal !== Math.max(0, Math.round(F.balance(s)))) m.start = bal - (F.balance(s) - s.start);
-  try { const inv = await commit({ main: m }); if (first) { go('home'); askPersist().then(render); } toast('Numbers saved', () => commit(inv)); } catch (e) { chrome(); toast(e.message); }
+  const s = S(), bal = val('sBal'), budget = val('sBud'), first = !s.tx.length && !s.start && !s.budget && !s.salary, m = { salary: val('sSal'), budget, budgets: keep(budget) };
+  if (bal !== Math.max(0, roundU(F.balance(s)))) m.start = bal - (F.balance(s) - s.start);
+  try { const inv = await save({ main: m }); if (first) { go('home'); askPersist().then(render); } toast('Numbers saved', () => commit(inv)); } catch (e) { chrome(); toast(e.message); }
 }
 const keep = b => Sh.keepPastBudgets(b);
 document.addEventListener('input', e => {
   const t = e.target;
-  if (t.classList.contains('money')) { const tail = latin(t.value.slice(t.selectionStart)).replace(/\D/g, '').length, v = num(t.value); t.value = v ? plain(v) : ''; let p = t.value.length, n = tail; while (n && p > 0) { p--; if (/\d/.test(t.value[p])) n--; } t.setSelectionRange(p, p); }
+  if (t.classList.contains('money')) { const u = t.dataset.u, tail = latin(t.value.slice(t.selectionStart)).replace(/[^\d.]/g, '').length; t.value = typing(t.value, u); let p = t.value.length, n = tail; while (n && p > 0) { p--; if (/[\d.]/.test(t.value[p])) n--; } t.setSelectionRange(p, p);
+    if (t.id === 'tAmt' || (t.id === 'rRate' && $('tConv'))) Sh.entryNote(); if (t.id === 'yAmt') Sh.salaryNote(); }
   else if (t.id === 'tNote') Sh.noteTyped(t.value);
   else if (t.id === 'q') { ui.filter.q = t.value; ui.shown = 100; $('list').innerHTML = txList(S()); }
-  else if (t.id === 'yFor' || t.id === 'yStart') Sh.salaryNote();
+  else if (['yFor', 'yStart', 'yHas'].includes(t.id)) Sh.salaryNote();
   else if (t.id === 'after') lock.setDelay(+t.value);
 });
 $('file').onchange = async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-  if (f.size > 1e8) return toast('That file is too large to be a money backup.');
+  if (f.size > 1e8) return toast('That file is too large to be a Purselight backup.');
   let next; try { next = readBackup(await f.text()); } catch (err) { return toast(err.message || 'Could not read that file.'); }
   if (store.demo) await stopDemo();
   Sh.previewSheet(next, 'Import this backup?', 'Before importing a backup', swapped('Backup imported'));
 };
 document.addEventListener('pointermove', e => { if (e.pointerType === 'mouse' || e.buttons) probe(e); });
-document.addEventListener('pointerdown', probe);
+document.addEventListener('pointerdown', e => { probe(e); pickSegment(e); });
 const field = t => t.matches && t.matches('input:not([type=date]):not([type=month]):not([type=file]),textarea');
 document.addEventListener('focusin', e => document.body.classList.toggle('typing', field(e.target) && matchMedia('(pointer:coarse)').matches));
 document.addEventListener('focusout', () => document.body.classList.remove('typing'));
@@ -177,7 +185,7 @@ document.addEventListener('visibilitychange', async () => {
 
 /* ---------- start ---------- */
 async function addDue() {
-  if (store.demo || store.blocked) return; const c = F.dueRules(S()); if (!c) return;
+  if (store.demo || store.blocked) return; const c = F.dueRules(raw()); if (!c) return;
   try { const inv = await commit(c); toast(`${plural(c.put.length, 'repeating entry', 'repeating entries')} added`, () => commit({ put: inv.put, del: inv.del })); } catch (e) { chrome(); }
 }
 async function opened() {

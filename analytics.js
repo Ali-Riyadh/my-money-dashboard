@@ -20,3 +20,8 @@ export function compareMonths(S, a, b) {
 }
 /* daily average uses the days that have passed */
 export const dailyAverage = (S, ym) => { const d = perDay(S, ym, true), n = ym === cur(S) ? figures(S, ym).dayN : d.length; return sum(d, x => x) / n; };
+/* Balance at the end of each day (or month), from the entries' dates. Days that have not come yet are left out. */
+export function balanceLine(S, ends) {
+  const t = today(), list = ends.filter((e, i) => e <= t || (i && ends[i - 1] < t)), rows = [...S.tx].sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0); let b = S.start, i = 0;
+  return list.map(e => { const lim = e > t ? t : e; while (i < rows.length && rows[i].date <= lim) { b += rows[i].type === 'inc' ? rows[i].amount : -rows[i].amount; i++; } return { d: lim, v: b }; });
+}

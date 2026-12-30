@@ -1,5 +1,5 @@
-:root{--bg:#eef2f3;--card:#fff;--text:#14211f;--muted:#55656a;--line:#d6dfe1;--accent:#0f766e;--onaccent:#fff;--soft:#d9ecea;--bad:#b42318;--warn:#92500a;--ok:#15703a;--over:#d03b3b;--c1:#008f7a;--c2:#b8860b;color-scheme:light}
-:root[data-theme=dark]{--bg:#0f1517;--card:#182023;--text:#e9efef;--muted:#9aabb0;--line:#2b373b;--accent:#2bb5a6;--onaccent:#04201d;--soft:#17393a;--bad:#ff8f85;--warn:#f5bd52;--ok:#5fd68c;--over:#e66767;--c1:#2bb5a6;--c2:#d9772f;color-scheme:dark}
+:root{--bg:#eef2f3;--card:#fff;--text:#14211f;--muted:#55656a;--line:#d6dfe1;--accent:#0f766e;--onaccent:#fff;--soft:#d9ecea;--bad:#b42318;--warn:#92500a;--ok:#15703a;--over:#d03b3b;--c1:#008f7a;--c2:#b8860b;--s0:#7d8a8e;--s1:#257de0;--s2:#f47230;--s3:#00b894;--s4:#f2a600;--s5:#ee7fac;--s6:#008a17;--s7:#6a4ce2;--s8:#ec4647;--sinc:#15703a;color-scheme:light}
+:root[data-theme=dark]{--bg:#0f1517;--card:#182023;--text:#e9efef;--muted:#9aabb0;--line:#2b373b;--accent:#2bb5a6;--onaccent:#04201d;--soft:#17393a;--bad:#ff8f85;--warn:#f5bd52;--ok:#5fd68c;--over:#e66767;--c1:#2bb5a6;--c2:#d9772f;--s0:#8b989d;--s1:#338ced;--s2:#e76624;--s3:#00a888;--s4:#d28e05;--s5:#e24d8b;--s6:#0aac23;--s7:#9887ef;--s8:#eb6263;--sinc:#5fd68c;color-scheme:dark}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans Arabic",sans-serif;-webkit-tap-highlight-color:transparent;overflow-wrap:anywhere}
@@ -121,3 +121,30 @@ body.away main,body.away dialog,body.away #lock{visibility:hidden}
 body.typing nav{display:none}
 @media(forced-colors:active){.chart .g i,.track i,.goal i,.meter i{background:CanvasText}}
 #toast button,.banner .txt{flex:none;white-space:nowrap}
+
+/* ---- version 4: currency, donut, line, calendar ---- */
+.cur{font-size:14px;font-weight:700;color:var(--accent)}
+.badge{flex:none;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;color:var(--text);background:var(--line);background:color-mix(in srgb,var(--b) 24%,var(--card));box-shadow:inset 0 0 0 2px var(--b)}
+.donut{position:relative;width:min(230px,72vw);margin:10px auto 12px}
+.donut svg{width:100%;transform:rotate(-90deg)}
+.donut circle{fill:none;stroke-width:17;cursor:pointer;transition:opacity .15s}
+.donut circle.off{opacity:.3}
+.donut .mid{position:absolute;inset:22%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;pointer-events:none;line-height:1.25}
+.donut .mid span,.donut .mid i{font-size:13px;color:var(--muted);font-style:normal}
+.donut .mid b{font-size:19px;font-variant-numeric:tabular-nums}
+.linec{overflow:hidden;gap:0}
+.linec svg{position:absolute;inset:0;width:100%;height:100%}
+.linec .ln{fill:none;stroke:var(--c1);stroke-width:2.5;vector-effect:non-scaling-stroke;stroke-linejoin:round}
+.linec .fill{fill:var(--c1);opacity:.15}
+.linec .g u{display:none;position:absolute;left:50%;width:12px;height:12px;margin:-6px;border-radius:50%;background:var(--c1);box-shadow:0 0 0 2px var(--card)}
+.linec .g.on u{display:block}.linec .g.on{background:linear-gradient(var(--muted),var(--muted)) center/1px 100% no-repeat}
+.linec .hi,.linec .lo{position:absolute;left:0;font-size:12px;color:var(--muted);background:var(--card);padding:0 4px 0 0;border-radius:3px;line-height:1.2;pointer-events:none}
+.linec .hi{transform:translateY(-100%)}
+.cal-h,.cal-b{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.cal-h{font-size:12px;color:var(--muted);text-align:center;margin:8px 0 4px}
+.cal-b button{padding:4px 0;min-height:46px;border-radius:8px;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.2;background:var(--bg);background:color-mix(in srgb,var(--c1) var(--a,0%),var(--bg))}
+.cal-b b{font-size:14px;font-weight:600}.cal-b i{font-style:normal;font-size:11px;min-height:13px}
+.cal-b .now{box-shadow:inset 0 0 0 2px var(--text)}
+.ba{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px;padding:12px 14px;border-radius:10px;background:var(--bg)}
+.ba span{display:block;font-size:13px;color:var(--muted)}.ba b{font-size:19px;font-variant-numeric:tabular-nums}
+input:disabled{opacity:.5}

@@ -1,8 +1,8 @@
 {
   "id": "./",
-  "name": "My Money Dashboard",
-  "short_name": "My Money",
-  "description": "Private money dashboard in Iraqi dinar. Data stays on this phone.",
+  "name": "Purselight",
+  "short_name": "Purselight",
+  "description": "Private money dashboard in dinar and dollar. Data stays on this phone.",
   "lang": "en",
   "start_url": "./index.html",
   "scope": "./",

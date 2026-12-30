@@ -1,6 +1,6 @@
-# My Money Dashboard 3.2
+# Purselight 4.0
 
-Private money dashboard in IQD. Plain HTML, CSS and JavaScript, no libraries, no build step. Your records are never in these files: they exist only in the browser on your phone.
+Private money dashboard in dinar and dollar. Plain HTML, CSS and JavaScript, no libraries, no build step. Your records are never in these files: they exist only in the browser on your phone.
 
 ## Files
 
@@ -13,6 +13,7 @@ Private money dashboard in IQD. Plain HTML, CSS and JavaScript, no libraries, no
 | `model.js` | Data structure, upgrade from older versions, checks |
 | `finance.js`, `analytics.js` | All calculations |
 | `screens.js`, `sheets.js`, `charts.js` | What you see |
+| `currency.js` | Dinar and dollar: showing, converting, storing |
 | `backup.js` | Backup and CSV files |
 | `lock.js` | Optional PIN screen |
 | `pwa.js`, `sw.js`, `manifest.webmanifest`, icons | Installing, offline use, updates |

@@ -2,7 +2,7 @@
 import { blank } from './model.js';
 import { curM, shift, dimOf, pad } from './util.js';
 export function sample() {
-  const o = blank(); o.start = 1450000; o.salary = 1500000; o.budget = 900000; o.saveTarget = 500000; o.rev = 1; o.cats.find(c => c.id === 'eat').limit = 120000;
+  const o = blank(); o.start = 1450000; o.salary = 1500000; o.budget = 900000; o.saveTarget = 500000; o.rev = 1; o.rate = 150000; o.rateAt = curM() + '-01'; o.cats.find(c => c.id === 'eat').limit = 120000;
   const p = [['Market', 'food', 22000], ['Fuel', 'car', 30000], ['Shawarma', 'eat', 9000], ['Taxi', 'car', 7000], ['Coffee', 'eat', 5000], ['Bread and fruit', 'food', 8000], ['Pharmacy', 'health', 14000], ['Shirt', 'shop', 35000], ['Dinner with friends', 'eat', 28000]];
   let i = 0;
   for (let m = -13; m <= 0; m++) {

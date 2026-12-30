@@ -159,7 +159,7 @@ let autoTimer, autoRev = -1, autoText = null;
 export function autoBackup(makeText, now) {
   if (!native || store.demo || store.blocked || !store.S.tx.length || store.S.rev === autoRev) return;
   autoText = makeText; clearTimeout(autoTimer);
-  const run = () => { if (store.demo || !store.S.tx.length) return; const S = store.S, err = native.autoBackup(`my-money-auto-${today()}.json`, autoText(S)); store.auto = { ok: !err, at: Date.now() }; if (!err) autoRev = S.rev; };
+  const run = () => { if (store.demo || !store.S.tx.length) return; const S = store.S, err = native.autoBackup(`purselight-auto-${today()}.json`, autoText(S)); store.auto = { ok: !err, at: Date.now() }; if (!err) autoRev = S.rev; };
   if (now) run(); else autoTimer = setTimeout(run, 1200);
 }
 
