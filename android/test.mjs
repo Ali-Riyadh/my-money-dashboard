@@ -15,20 +15,22 @@ const js = e => new Promise((a, b) => { const n = ++id, t = setTimeout(() => b(n
 const click = async s => { await js(`document.querySelector(${JSON.stringify(s)}).click()`); await sleep(700); }, text = () => js("document.querySelector('main').innerText"), tab = v => click(`[data-act=tab][data-v=${v}]`);
 const stop = async () => { try { ws.close(); } catch (e) {} sh(`am force-stop ${PKG}`); await sleep(1000); }, top = () => sh('dumpsys activity activities | grep -E "topResumedActivity|ResumedActivity"');
 const load = async o => { await js(`(()=>{const d=new DataTransfer();d.items.add(new File([${JSON.stringify(JSON.stringify(o))}],'b.json'));const f=document.getElementById('file');f.files=d.files;f.dispatchEvent(new Event('change'))})()`); await sleep(1200); };
-const autoFile = () => { const f = sh(`ls "${AUTO}"`).trim().split('\n').filter(x => x.includes('auto')); try { return { n: f.length, d: JSON.parse(sh(`cat "${AUTO}/${f.at(-1)}"`)) }; } catch (e) { return { n: f.length, d: { tx: [] }, e: String(e) }; } };
+const autoFile = () => { const f = sh(`ls -tr "${AUTO}"`).trim().split('\n').filter(x => x.includes('auto')); try { return { n: f.length, d: JSON.parse(sh(`cat "${AUTO}/${f.at(-1)}"`)) }; } catch (e) { return { n: f.length, d: { tx: [] }, e: String(e) }; } };
 const now = new Date(), day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
 const data = { v: 2, start: 25010128, salary: 1299090, budget: 300000, tx: [{ id: 1001, date: day, type: 'inc', amount: 1299090, note: 'راتب', salary: true }, { id: 1002, date: day, type: 'exp', amount: 25000, note: 'Food', cat: 'food' }] }, BAL = '26,284,218';
+let had = 0;
 try {
+  await sleep(150000); // a new emulator restarts Google services in its first minutes, which closes apps that use them
   adb('install', `${OUT}/previous-debug.apk`); await start(); await load(data); await click('dialog .pri'); await sleep(2500); ok((await text()).includes(BAL) && (await js("document.querySelector('h1').innerText")) === 'My Money', 'previous version has data'); await stop();
   adb('install', '-r', `${OUT}/app-debug.apk`); await start(); ok((await js("document.querySelector('h1').innerText")) === 'Purselight' && (await text()).includes(BAL), 'updating over it keeps the data'); ok(sh('ls "/sdcard/Documents/My Money"').includes('.json'), 'old backup files are still there'); await stop(); adb('uninstall', PKG);
-  adb('install', '-r', `${OUT}/app-debug.apk`);
+  had = autoFile().n; adb('install', '-r', `${OUT}/app-debug.apk`);
   ok(!/INTERNET/.test(sh(`dumpsys package ${PKG}`)), 'no internet permission');
   await start(); ok((await text()).includes('Start with what you have'), 'opens empty'); ok((await js("document.getElementById('status').innerText")).includes('Saved on this phone'), 'database works'); shot('1-first');
   await load(data); ok((await js("document.getElementById('dlg').innerText")).includes(BAL), 'backup preview'); await click('dialog .pri'); await sleep(1500); ok((await text()).includes(BAL), 'backup imported'); shot('2-home');
   await click('[data-act=add]'); await click('[data-act=note][data-v="5000"]'); shot('3-add'); await click('dialog .pri'); await sleep(2500); const B2 = '26,279,218'; ok((await text()).includes(B2), 'entry added');
   await click('#cur'); await js("(()=>{const e=document.getElementById('rRate');e.value='150000';e.dispatchEvent(new Event('input',{bubbles:true}))})()"); await click('dialog .pri'); await sleep(800); ok((await text()).includes('$17,519.48'), 'dollar view'); shot('2b-dollar');
   await click('#cur'); ok((await text()).includes(B2), 'back to dinars'); await js("document.querySelector('.donut').scrollIntoView({block:'center'})"); await sleep(4500); shot('2c-donut'); await tab('analytics'); await js("document.querySelector('.cal').scrollIntoView({block:'center'})"); await sleep(600); shot('2d-analytics'); await tab('home');
-  let a = autoFile(); ok(a.d.tx.length === 3 && a.n === 1, `automatic backup in Documents ${a.e || ''}`); ok(a.d.tx.some(t => t.note === 'راتب'), 'Arabic text kept in the backup');
+  let a = autoFile(); ok(a.d.tx.length === 3 && a.n === had + 1, `automatic backup in Documents (${had} before, ${a.n} now, ${a.d.tx.length} entries) ${a.e || ''}`); ok(a.d.tx.some(t => t.note === 'راتب'), 'Arabic text kept in the backup');
   await tab('settings'); await sleep(800); await js('scrollTo(0,700)'); await sleep(500); shot('4-settings'); ok(!(await text()).includes('Did not work') && (await text()).includes('Automatic backup'), 'settings show the backup');
   await tab('plan'); sh('input keyevent 4'); await sleep(1200); ok((await text()).includes(B2), 'back button returns Home'); await click('[data-act=add]'); sh('input keyevent 4'); await sleep(1200); ok(!(await js("document.getElementById('dlg').open")), 'back button closes a sheet');
   sh('input keyevent 4'); await sleep(1500); ok(!top().includes(PKG), 'back on Home leaves the app'); await stop(); await start(); ok((await text()).includes(B2), 'data there after closing the app');
@@ -42,9 +44,9 @@ try {
   await tab('settings'); sh('logcat -c'); await click('[data-act=erase]'); await click('dialog .pri'); await sleep(3000); ok((await text()).includes('Start with'), 'erase'); ok(autoFile().d.tx.length === 3, 'an empty dashboard does not overwrite the backup file');
   await stop(); await start(); ok((await text()).includes('Start with'), 'stays erased');
   await stop(); adb('uninstall', PKG); a = autoFile(); ok(a.d.tx.length === 3, 'backup file stays after uninstalling'); adb('install', `${OUT}/app-debug.apk`); await start(); await load(a.d); await click('dialog .pri'); await sleep(2500); ok((await text()).includes(B2), 'new install restored from that file');
-  a = autoFile(); ok(a.d.tx.length === 3 && a.n === 2, 'new install makes its own backup and leaves the old one');
+  a = autoFile(); ok(a.d.tx.length === 3 && a.n === had + 2, 'new install makes its own backup and leaves the old one');
   adb('reboot'); await sleep(20000); adb('wait-for-device'); for (let i = 0; i < 60 && sh('getprop sys.boot_completed').trim() !== '1'; i++) await sleep(3000); await sleep(15000); await start(); ok((await text()).includes(B2), 'data there after restarting the phone');
   await stop(); adb('uninstall', PKG); adb('install', `${OUT}/app-release-test.apk`); sh('logcat -c'); adb('shell', `am start -W -n ${PKG}/.MainActivity`); await sleep(9000); shot('7-release'); ok(top().includes(PKG) && !/FATAL EXCEPTION/.test(adb('logcat', '-d')), 'release version starts'); ok(!/DEBUGGABLE/.test(sh(`dumpsys package ${PKG}`)), 'release version has debugging off');
-} catch (e) { ok(false, 'stopped: ' + (e.stack || e)); try { shot('error'); } catch (x) {} fs.writeFileSync(`${OUT}/logcat.txt`, sh('logcat -d -t 9000')); }
+} catch (e) { ok(false, 'stopped: ' + (e.stack || e) + '\n' + sh(`dumpsys activity exit-info ${PKG}`).split('ApplicationExitInfo #').slice(0, 3).join('#') + top()); try { shot('error'); } catch (x) {} fs.writeFileSync(`${OUT}/logcat.txt`, sh('logcat -d -t 9000')); }
 ok(died.every(d => /DEPENDENCY DIED/.test(d)), `the app never crashed (closed ${died.length} times by Android restarting Google services) ${died.filter(d => !/DEPENDENCY DIED/.test(d)).join('\n')}`);
 const bad = res.filter(r => r.startsWith('FAIL')).length; res.push(`${res.length} checks, ${bad} failed`); fs.writeFileSync(`${OUT}/results.txt`, res.join('\n') + '\n'); console.log(res.at(-1)); process.exit(0);
