@@ -1,6 +1,6 @@
 // Connects taps and typing to the rest of the app, and draws the current screen.
 import { $, esc, num, plain, latin, setHidden, fmt, today, shift, uid, plural, mLong } from './util.js';
-import { store, onChange, init, commit, replaceAll, snapshot, listSnaps, getSnap, startDemo, stopDemo, askPersist, reload } from './store.js';
+import { store, onChange, init, commit, replaceAll, snapshot, listSnaps, getSnap, startDemo, stopDemo, askPersist, reload, autoBackup } from './store.js';
 import { blank } from './model.js';
 import * as F from './finance.js';
 import { ui, screens, txList, storageState } from './screens.js';
@@ -10,6 +10,7 @@ import * as lock from './lock.js';
 import { pwa, start as startPwa, install, applyUpdate } from './pwa.js';
 import { probe } from './charts.js';
 import { sample } from './sample.js';
+import { native } from './native.js';
 
 const S = () => store.S, by = (k, v) => S()[k].find(x => String(x.id) === String(v)), main = $('main'); let locked = false, lastDay = today(), lastCur = '';
 
@@ -17,6 +18,7 @@ const S = () => store.S, by = (k, v) => S()[k].find(x => String(x.id) === String
 function look() {
   const dark = S().theme === 'dark' || S().theme === 'auto' && matchMedia('(prefers-color-scheme:dark)').matches;
   document.documentElement.dataset.theme = dark ? 'dark' : 'light'; document.querySelector('meta[name=theme-color]').content = dark ? '#0f1517' : '#eef2f3';
+  if (native) native.bars(dark);
 }
 function render() {
   if (locked) return;
@@ -163,10 +165,12 @@ document.addEventListener('focusin', e => document.body.classList.toggle('typing
 document.addEventListener('focusout', () => document.body.classList.remove('typing'));
 matchMedia('(prefers-color-scheme:dark)').addEventListener('change', () => look());
 addEventListener('popstate', e => { if (Sh.isOpen()) Sh.close(); if (!locked) go((e.state && e.state.tab) || 'home', false); });
+// The phone's back button in the Android app: close a sheet, then go to Home, then leave
+window.appBack = () => { if (Sh.isOpen()) { Sh.close(); return true; } if (!locked && !store.blocked && ui.tab !== 'home') { go('home', false); return true; } return false; };
 let left = 0;
 document.addEventListener('visibilitychange', async () => {
   document.body.classList.toggle('away', document.hidden && lock.isOn()); // nothing readable in the recent-apps view
-  if (document.hidden) { left = Date.now(); return; }
+  if (document.hidden) { left = Date.now(); autoBackup(backupText, true); return; }
   if (lock.isOn() && !locked && !store.blocked && left && Date.now() - left >= lock.delay() * 1000) return showLock();
   if (!locked && !store.blocked && !Sh.isOpen()) { await reload().catch(() => {}); if (today() !== lastDay) { if (ui.view === lastCur) ui.view = F.cur(S()); lastDay = today(); render(); } await addDue(); }
 });
@@ -178,11 +182,11 @@ async function addDue() {
 }
 async function opened() {
   ui.view = F.cur(S());
-  render(); await addDue();
+  render(); autoBackup(backupText); await addDue();
   if (new URLSearchParams(location.search).has('add') && !store.blocked) { try { history.replaceState(history.state, '', location.pathname); } catch (e) {} Sh.txSheet(); }
 }
 addEventListener('unhandledrejection', e => e.preventDefault()); // details of failures stay out of the console
-onChange(() => { if (ui.tab === 'settings') details(); render(); });
+onChange(() => { autoBackup(backupText); if (ui.tab === 'settings') details(); render(); });
 startPwa(() => { if (!locked) { chrome(); if (ui.tab === 'settings' && !Sh.isOpen() && !document.body.classList.contains('typing')) render(); } });
 (async () => {
   try { await init(); } catch (e) { store.blocked = store.blocked || (() => { try { return localStorage.getItem('iqd-money-dashboard-v1') || '{}'; } catch (x) { return '{}'; } })(); store.blockedWhy = 'The storage on this phone could not be read. Close other tabs of the dashboard and open it again.'; }

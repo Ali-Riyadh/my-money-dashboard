@@ -1,4 +1,4 @@
-# My Money Dashboard 3.1
+# My Money Dashboard 3.2
 
 Private money dashboard in IQD. Plain HTML, CSS and JavaScript, no libraries, no build step. Your records are never in these files: they exist only in the browser on your phone.
 
@@ -16,6 +16,8 @@ Private money dashboard in IQD. Plain HTML, CSS and JavaScript, no libraries, no
 | `backup.js` | Backup and CSV files |
 | `lock.js` | Optional PIN screen |
 | `pwa.js`, `sw.js`, `manifest.webmanifest`, icons | Installing, offline use, updates |
+| `native.js` | Used only inside the Android app |
+| `android/` | The Android app around these files, built and tested by GitHub |
 | `sample.js` | Made-up data for the sample view, never stored |
 
 ## Where data is kept

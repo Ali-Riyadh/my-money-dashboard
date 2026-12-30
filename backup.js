@@ -2,6 +2,7 @@
 import { upgrade, verify } from './model.js';
 import { today, sum } from './util.js';
 import { balance, catName } from './finance.js';
+import { native } from './native.js';
 
 export const backupText = S => JSON.stringify({ app: 'my-money-dashboard', exportedAt: new Date().toISOString(), ...S }, null, 1);
 
@@ -24,6 +25,7 @@ export const csvText = S => '\ufeffDate,Type,Category,Description,Details,Amount
 
 /* On a phone the share sheet opens when the browser allows that file type, otherwise it is a download. */
 export async function giveFile(name, type, text) {
+  if (native) return native.saveFile(name, type, text);
   const f = new File([text], name, { type });
   if (matchMedia('(pointer:coarse)').matches && navigator.canShare && navigator.canShare({ files: [f] })) {
     try { await navigator.share({ files: [f] }); return true; } catch (e) { if (e.name === 'AbortError') return false; }

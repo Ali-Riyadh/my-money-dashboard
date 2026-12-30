@@ -3,8 +3,9 @@
 import { KEY, blank, mainOf, upgrade, verify, same } from './model.js';
 import { openIdb, openLocal, openMemory, isFull, checksum } from './db.js';
 import { today, plural } from './util.js';
+import { native } from './native.js';
 
-export const store = { S: blank(), demo: false, kind: 'memory', saving: false, savedAt: 0, error: '', mirror: true, persisted: null, notices: [], older: null };
+export const store = { S: blank(), demo: false, kind: 'memory', saving: false, savedAt: 0, error: '', mirror: true, persisted: null, auto: null, notices: [], older: null };
 let engine = null, real = null, notify = () => {}, queue = Promise.resolve();
 export const onChange = f => { notify = f; };
 const serial = f => { const p = queue.then(f, f); queue = p.catch(() => {}); return p; };
@@ -34,6 +35,7 @@ export const getSnap = id => String(id).startsWith('-') ? ls.get(KEY + id) : eng
 function writeMirror() {
   if (store.demo || engine.kind !== 'idb' || !store.mirrorAllowed) return;
   const raw = JSON.stringify(store.S);
+  if (native) native.keepCopy(raw);
   store.mirror = ls.set(KEY, raw) && ls.set(KEY + '-check', checksum(raw));
 }
 
@@ -44,7 +46,7 @@ export async function init() {
   catch (e) { try { engine = openLocal(); } catch (e2) { engine = openMemory(); } }
   real = engine; store.kind = engine.kind;
   let S = engine.kind === 'idb' ? await engine.read() : null;
-  const raw = ls.get(KEY);
+  const raw = ls.get(KEY) || (native && native.readCopy()); // the Android app keeps one more private copy
   if (engine.kind === 'idb') S = S ? await reconcile(S, raw) : await migrate(raw);
   else if (raw) S = await migrate(raw);
   store.S = S || store.S;
@@ -150,6 +152,15 @@ export function replaceAll(next, reason) {
     } catch (e) { store.error = friendly(e); throw Object.assign(new Error(store.error), { shown: true }); }
     store.S = next; finish(); return prev;
   });
+}
+
+/* Android only: a dated file in Documents after each change. An empty dashboard never overwrites a good file. */
+let autoTimer, autoRev = -1, autoText = null;
+export function autoBackup(makeText, now) {
+  if (!native || store.demo || store.blocked || !store.S.tx.length || store.S.rev === autoRev) return;
+  autoText = makeText; clearTimeout(autoTimer);
+  const run = () => { if (store.demo || !store.S.tx.length) return; const S = store.S, err = native.autoBackup(`my-money-auto-${today()}.json`, autoText(S)); store.auto = { ok: !err, at: Date.now() }; if (!err) autoRev = S.rev; };
+  if (now) run(); else autoTimer = setTimeout(run, 1200);
 }
 
 /* ---------- extras ---------- */
