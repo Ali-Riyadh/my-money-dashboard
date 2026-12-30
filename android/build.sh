@@ -2,8 +2,8 @@
 # Builds the app with the Android SDK tools only. Usage: build.sh out-folder
 # Makes app-debug.apk (for testing) and app-unsigned.apk (signed privately, never on GitHub).
 set -euo pipefail
-cd "$(dirname "$0")"
 OUT=$1; mkdir -p "$OUT"; OUT=$(cd "$OUT" && pwd)
+cd "$(dirname "$0")"
 TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/3[4-9]* | sort -V | tail -1); JAR="$ANDROID_HOME/platforms/android-34/android.jar"
 W=$(mktemp -d); mkdir -p "$W"/res/{values,xml,mipmap-anydpi-v26,drawable-nodpi} "$W/assets" "$W/classes" "$W/dex"
 cp ../index.html ../app.css ../icon-192.png ../apple-touch-icon.png ../manifest.webmanifest "$W/assets/"
