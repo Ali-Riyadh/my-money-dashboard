@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; manifest-src 'self'; connect-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#eef2f3">
+<title>My Money Dashboard</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="banner"></div>
+<header>
+  <div><h1>My Money</h1><button class="status" id="status" data-act="tab" data-v="settings"></button></div>
+  <div style="display:flex"><button class="icon" id="eye" data-act="hide"></button>
+  <button class="icon" id="gear" data-act="tab" data-v="settings" aria-label="Settings"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="3"/><circle cx="8" cy="17" r="3"/></svg></button></div>
+</header>
+<main id="main"></main>
+<nav aria-label="Main"><div>
+<button data-act="tab" data-v="home"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 11l8-7 8 7v9H4z"/></svg>Home</button>
+<button data-act="tab" data-v="activity"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Activity</button>
+<button class="add" data-act="add" aria-label="Add spending or income"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg></button>
+<button data-act="tab" data-v="plan"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 5h16v15H4zM4 10h16M8 2v5M16 2v5"/></svg>Plan</button>
+<button data-act="tab" data-v="analytics"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 20h16M7 16v-5M12 16V5M17 16v-8"/></svg>Analytics</button>
+</div></nav>
+<dialog id="dlg"></dialog>
+<div id="toast" role="status" hidden></div>
+<div id="lock" hidden></div>
+<input type="file" id="file" hidden>
+<script type="module" src="main.js"></script>
+</body>
+</html>
