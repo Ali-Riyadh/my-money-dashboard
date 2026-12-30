@@ -1,4 +1,4 @@
-# Purselight 4.0
+# Purselight 4.1
 
 Private money dashboard in dinar and dollar. Plain HTML, CSS and JavaScript, no libraries, no build step. Your records are never in these files: they exist only in the browser on your phone.
 
