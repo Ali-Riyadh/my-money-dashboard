@@ -20,6 +20,7 @@ const now = new Date(), day = `${now.getFullYear()}-${String(now.getMonth() + 1)
 const data = { v: 2, start: 25010128, salary: 1299090, budget: 300000, tx: [{ id: 1001, date: day, type: 'inc', amount: 1299090, note: 'راتب', salary: true }, { id: 1002, date: day, type: 'exp', amount: 25000, note: 'Food', cat: 'food' }] }, BAL = '26,284,218';
 let had = 0;
 try {
+  sh('settings put global hide_error_dialogs 1'); sh('logcat -G 16M'); // the test phone's own "not responding" popups would swallow taps; freezes of this app are checked at the end
   await sleep(150000); // a new emulator restarts Google services in its first minutes, which closes apps that use them
   adb('install', `${OUT}/previous-debug.apk`); await start(); await load(data); await click('dialog .pri'); await sleep(2500); ok((await text()).includes(BAL) && (await js("document.querySelector('h1').innerText")) === 'Purselight', 'previous version has data'); await stop();
   adb('install', '-r', `${OUT}/app-debug.apk`); await start(); ok((await js("document.querySelector('h1').innerText")) === 'Purselight' && (await text()).includes(BAL), 'updating over it keeps the data'); ok(/versionCode=3 .*targetSdk=36/.test(sh(`dumpsys package ${PKG}`)), 'version 4.1.0 for Android 16'); await stop(); adb('uninstall', PKG);
@@ -55,4 +56,5 @@ try {
   adb('uninstall', PKG); adb('install', `${OUT}/app-bundle-test.apk`); sh('logcat -c'); adb('shell', `am start -W -n ${PKG}/.MainActivity`); await sleep(9000); shot('8-from-bundle'); ok(top().includes(PKG) && !/FATAL EXCEPTION/.test(adb('logcat', '-d')), 'Google Play file installs and starts');
 } catch (e) { ok(false, 'stopped: ' + (e.stack || e) + '\n' + sh(`dumpsys activity exit-info ${PKG}`).split('ApplicationExitInfo #').slice(0, 3).join('#') + top()); try { shot('error'); } catch (x) {} fs.writeFileSync(`${OUT}/logcat.txt`, sh('logcat -d -t 9000')); }
 ok(died.every(d => /DEPENDENCY DIED/.test(d)), `the app never crashed (closed ${died.length} times by Android restarting Google services) ${died.filter(d => !/DEPENDENCY DIED/.test(d)).join('\n')}`);
+{ const l = adb('logcat', '-d', '-b', 'events,system,main'); ok(!new RegExp(`(ANR in|am_anr.*) ?${PKG}`).test(l), 'the app never froze'); }
 const bad = res.filter(r => r.startsWith('FAIL')).length; res.push(`${res.length} checks, ${bad} failed`); fs.writeFileSync(`${OUT}/results.txt`, res.join('\n') + '\n'); console.log(res.at(-1)); process.exit(0);
