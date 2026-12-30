@@ -1,12 +1,12 @@
 // Runs the built app on an emulator and checks that data survives everything it should. Usage: node test.mjs out-folder
 import { execFileSync } from 'child_process'; import fs from 'fs';
-const OUT = process.argv[2], PKG = 'io.github.aliriyadh.mymoney', AUTO = '/sdcard/Documents/My Money', res = []; let ws, id = 0;
+const OUT = process.argv[2], PKG = 'io.github.aliriyadh.mymoney', AUTO = '/sdcard/Documents/My Money', res = []; let ws, id = 0; const died = [];
 const adb = (...a) => execFileSync('adb', a, { encoding: 'utf8', maxBuffer: 1e8 }), sh = c => { try { return adb('shell', c); } catch (e) { return (e.stdout || '') + (e.stderr || ''); } }, sleep = ms => new Promise(r => setTimeout(r, ms));
 const ok = (c, m) => { res.push((c ? 'ok   ' : 'FAIL ') + m); console.log(res.at(-1)); };
 const shot = n => fs.writeFileSync(`${OUT}/${n}.png`, execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1e8 }));
 async function start() {
   const how = sh(`am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n ${PKG}/.MainActivity`), t0 = Date.now(); let last = '';
-  for (let i = 0; i < 40; i++) { await sleep(1500); const pid = sh(`pidof ${PKG}`).trim(); if (!pid) { last = 'not running'; continue; }
+  for (let i = 0; i < 40; i++) { await sleep(1500); const pid = sh(`pidof ${PKG}`).trim(); if (!pid) { last = 'not running'; if (i === 5 || i === 15) { died.push(sh(`dumpsys activity exit-info ${PKG}`).split('ApplicationExitInfo #').slice(0, 3).join('#')); fs.writeFileSync(`${OUT}/died-${died.length}.txt`, sh('logcat -d -b main,system,events,crash') ); sh(`am start -W -n ${PKG}/.MainActivity`); } continue; }
     try { adb('forward', 'tcp:9333', `localabstract:webview_devtools_remote_${pid}`); const t = (await (await fetch('http://127.0.0.1:9333/json')).json()).find(x => x.url.includes('appassets')); if (!t) { last = 'no page'; continue; }
       ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise((a, b) => { ws.onopen = a; ws.onerror = b; }); await sleep(500); if (await js("!!document.querySelector('main').innerText")) return Date.now() - t0; last = 'page is blank'; } catch (e) { last = String(e.cause || e); } }
   throw new Error(`the app did not start (${last})\n${how}\n${top()}\npid ${sh(`pidof ${PKG}`)}`);
@@ -42,4 +42,5 @@ try {
   adb('reboot'); await sleep(20000); adb('wait-for-device'); for (let i = 0; i < 60 && sh('getprop sys.boot_completed').trim() !== '1'; i++) await sleep(3000); await sleep(15000); await start(); ok((await text()).includes(B2), 'data there after restarting the phone');
   await stop(); adb('uninstall', PKG); adb('install', `${OUT}/app-release-test.apk`); sh('logcat -c'); adb('shell', `am start -W -n ${PKG}/.MainActivity`); await sleep(9000); shot('7-release'); ok(top().includes(PKG) && !/FATAL EXCEPTION/.test(adb('logcat', '-d')), 'release version starts'); ok(!sh('cat /proc/net/unix').includes('webview_devtools'), 'release version has debugging off');
 } catch (e) { ok(false, 'stopped: ' + (e.stack || e)); try { shot('error'); } catch (x) {} fs.writeFileSync(`${OUT}/logcat.txt`, sh('logcat -d -t 9000')); }
+ok(!died.length, `the app never closed by itself ${died.join('\n')}`);
 const bad = res.filter(r => r.startsWith('FAIL')).length; res.push(`${res.length} checks, ${bad} failed`); fs.writeFileSync(`${OUT}/results.txt`, res.join('\n') + '\n'); console.log(res.at(-1)); process.exit(0);
