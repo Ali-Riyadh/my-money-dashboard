@@ -19,6 +19,9 @@ export async function turnOn(pin, after) {
   return code.match(/.{4}/g).join('-');
 }
 export const turnOff = () => localStorage.removeItem(K);
+// Fingerprint or face: only whether it is on. The phone does the check and never shares the fingerprint or face with the app.
+export const bio = () => !!(get() || {}).bio;
+export const setBio = on => set({ ...get(), bio: on });
 export const setDelay = after => set({ ...get(), after });
 export const waitLeft = () => Math.max(0, Math.ceil(((get() || {}).until - Date.now()) / 1000) || 0);
 /* Checks a PIN or recovery code. Wrong tries are stored, so reloading the page does not reset the wait. */

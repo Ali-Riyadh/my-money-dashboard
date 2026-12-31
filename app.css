@@ -148,3 +148,6 @@ body.typing nav{display:none}
 .ba{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px;padding:12px 14px;border-radius:10px;background:var(--bg)}
 .ba span{display:block;font-size:13px;color:var(--muted)}.ba b{font-size:19px;font-variant-numeric:tabular-nums}
 input:disabled{opacity:.5}
+
+.biorow{margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}.biorow p{margin:4px 0 12px}
+#lock .bio{width:100%;margin-top:10px}

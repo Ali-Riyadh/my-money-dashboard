@@ -111,23 +111,41 @@ const A = {
     Sh.open('Write down this code', `<p style="margin:0">If you forget the PIN, only this code opens the app. It is shown once. Keep it off this phone.</p><div class="code-show">${code}</div><div class="acts"><button class="pri">I wrote it down</button></div>`, () => { Sh.close(); render(); toast('PIN lock is on'); });
   }),
   pinoff: () => Sh.open('Turn off the PIN', `<label for="n1">Current PIN</label><input id="n1" type="password" inputmode="numeric" autocomplete="off" maxlength="10"><div class="acts"><button class="pri">Turn off PIN</button></div>`, async () => { if (!await lock.check(latin($('n1').value))) return Sh.fail(wrong(), 'n1'); lock.turnOff(); Sh.close(); render(); toast('PIN lock is off'); }),
-  usecode: () => showLock(true), usepin: () => showLock(false)
+  bioon: () => Sh.open('Fingerprint or face', `<p class="small muted" style="margin:0">Every fingerprint or face saved on this phone will open Purselight. Face unlock can be easier to fool than a fingerprint. Your PIN keeps working.</p><label for="n1">Current PIN</label><input id="n1" type="password" inputmode="numeric" autocomplete="off" maxlength="10"><div class="acts"><button class="pri">Continue</button></div>`, async () => {
+    if (!await lock.check(latin($('n1').value))) return Sh.fail(wrong(), 'n1');
+    const r = await native.askBio('Turn on for Purselight'); if (r === 'ok') lock.setBio(true); if (locked) return;
+    if (r !== 'ok') return Sh.isOpen() && Sh.fail(r === 'wait' ? 'Too many tries. Wait a little and try again.' : 'Not confirmed, so it is still off. Try again.');
+    Sh.close(); render(); toast('Fingerprint or face is on');
+  }),
+  biooff() { lock.setBio(false); render(); toast('Fingerprint or face is off'); },
+  biouse: () => scan(), usecode: () => showLock(true, false), usepin: () => showLock(false, false)
 };
 const wrong = () => lock.waitLeft() ? `Too many tries. Wait ${lock.waitLeft()} seconds.` : 'That is not right. Try again.';
 
 /* ---------- PIN screen ---------- */
-function showLock(code = false) {
+const bioReady = () => !!native && lock.bio() && native.bio() === 'ok';
+function showLock(code = false, ask = true) {
   locked = true; if (Sh.isOpen()) Sh.close(); main.innerHTML = ''; $('toast').hidden = true; look();
   document.querySelector('header').inert = document.querySelector('nav').inert = true;
   $('lock').hidden = false;
-  $('lock').innerHTML = `<form><h2>Purselight is locked</h2><label for="pin">${code ? 'Recovery code' : 'PIN'}</label><input id="pin" class="${code ? 'code' : ''}" ${code ? 'autocapitalize="characters"' : 'type="password" inputmode="numeric" maxlength="10"'} autocomplete="off" enterkeyhint="go"><p class="err" role="alert" hidden></p><div class="acts"><button class="pri">Open</button></div><button type="button" class="txt" data-act="${code ? 'usepin' : 'usecode'}">${code ? 'Use the PIN' : 'Forgot the PIN?'}</button></form>`;
-  $('pin').focus();
+  $('lock').innerHTML = `<form><h2>Purselight is locked</h2><label for="pin">${code ? 'Recovery code' : 'PIN'}</label><input id="pin" class="${code ? 'code' : ''}" ${code ? 'autocapitalize="characters"' : 'type="password" inputmode="numeric" maxlength="10"'} autocomplete="off" enterkeyhint="go"><p class="err" role="alert" hidden></p><div class="acts"><button class="pri">Open</button></div>${!code && bioReady() ? '<button type="button" class="sec bio" data-act="biouse">Use fingerprint or face</button>' : ''}<button type="button" class="txt" data-act="${code ? 'usepin' : 'usecode'}">${code ? 'Use the PIN' : 'Forgot the PIN?'}</button></form>`;
+  if (ask && !code && bioReady()) scan(); else $('pin').focus();
 }
+/* The phone's own fingerprint or face window. If the phone closed it because the app was left, it comes back when the app does. */
+let scanning = false, again = false, refused = 0;
+async function scan() {
+  if (scanning || !bioReady()) return; scanning = true; again = false;
+  const r = await native.askBio('Open Purselight'); scanning = false;
+  if (!locked) return; if (r === 'ok') return enter();
+  if (r === 'gone') { if (again) scan(); return; }
+  refused = Date.now(); if (r === 'wait') { const e = $('lock').querySelector('.err'); e.hidden = false; e.textContent = 'Too many tries. Use the PIN.'; }
+}
+async function enter() { locked = false; $('lock').hidden = true; $('lock').innerHTML = ''; document.querySelector('header').inert = document.querySelector('nav').inert = false; await opened(); }
 async function unlock() {
   const byCode = $('pin').classList.contains('code'), e = $('lock').querySelector('.err'), ok = await lock.check(latin($('pin').value), byCode ? 'code' : 'pin');
   if (!ok) { e.hidden = false; e.textContent = wrong(); $('pin').value = ''; return; }
   if (byCode) lock.turnOff();
-  locked = false; $('lock').hidden = true; $('lock').innerHTML = ''; document.querySelector('header').inert = document.querySelector('nav').inert = false; await opened();
+  await enter();
   if (byCode) toast('PIN removed. Set a new one in Settings.');
 }
 
@@ -179,8 +197,9 @@ let left = 0;
 document.addEventListener('visibilitychange', async () => {
   document.body.classList.toggle('away', document.hidden && lock.isOn()); // nothing readable in the recent-apps view
   if (document.hidden) { left = Date.now(); autoBackup(backupText, true); return; }
+  if (locked) { if (scanning) again = true; else if (Date.now() - refused > 1500 && !$('lock').querySelector('.code') && !$('pin').value) scan(); return; }
   if (lock.isOn() && !locked && !store.blocked && left && Date.now() - left >= lock.delay() * 1000) return showLock();
-  if (!locked && !store.blocked && !Sh.isOpen()) { await reload().catch(() => {}); if (today() !== lastDay) { if (ui.view === lastCur) ui.view = F.cur(S()); lastDay = today(); render(); } await addDue(); }
+  if (!locked && !store.blocked && !Sh.isOpen()) { if (native && ui.tab === 'settings' && !document.body.classList.contains('typing')) render(); await reload().catch(() => {}); if (today() !== lastDay) { if (ui.view === lastCur) ui.view = F.cur(S()); lastDay = today(); render(); } await addDue(); }
 });
 
 /* ---------- start ---------- */
