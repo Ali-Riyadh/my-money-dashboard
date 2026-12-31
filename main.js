@@ -134,12 +134,13 @@ function showLock(code = false, ask = true, leaving = false) {
   if (leaving) return; if (ask && !code && bioReady()) scan(); else $('pin').focus();
 }
 /* The phone's own fingerprint or face window. If the phone closed it because the app was left, it comes back when the app does. */
-let left = 0, away = false, scanning = false, again = false, refused = 0;
+let left = 0, away = false, scanning = false, again = false, refused = 0, gone = false;
+window.appStopped = () => { gone = true; refused = 0; }; // the Android app was really left, not only covered by the scan window
 async function scan() {
-  if (scanning || !bioReady()) return; scanning = true; again = false;
+  if (scanning || !bioReady()) return; scanning = true; again = gone = false;
   const r = await native.askBio('Open Purselight'); scanning = false;
   if (!locked) return; if (r === 'ok') return enter();
-  if (r === 'gone') { if (again) scan(); return; }
+  if (r === 'gone' || gone) { if (again) scan(); return; }
   refused = Date.now(); if (r === 'wait') { const e = $('lock').querySelector('.err'); e.hidden = false; e.textContent = 'Too many tries. Use the PIN.'; }
 }
 async function enter() { locked = false; left = 0; document.body.classList.remove('locked'); $('lock').hidden = true; $('lock').innerHTML = ''; document.querySelector('header').inert = document.querySelector('nav').inert = false; await opened(); Sh.release(); }
