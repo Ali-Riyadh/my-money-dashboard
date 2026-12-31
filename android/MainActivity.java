@@ -4,7 +4,9 @@ import android.app.Activity;
 import android.content.ContentResolver;
 import android.content.ContentUris;
 import android.content.ContentValues;
+import android.content.Context;
 import android.content.Intent;
+import android.content.res.Configuration;
 import android.content.pm.ApplicationInfo;
 import android.database.Cursor;
 import android.hardware.biometrics.BiometricManager;
@@ -28,6 +30,7 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
+import java.util.Locale;
 import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -127,6 +130,13 @@ public class MainActivity extends Activity {
 
   @Override protected void onPause() { super.onPause(); web.onPause(); }
   @Override protected void onResume() { super.onResume(); web.onResume(); }
+  /* The phone's own windows opened by the app (calendar) use the language chosen in the app, not the phone's */
+  private static Configuration speak(Context c, Configuration now) {
+    Configuration f = new Configuration(now);
+    if ("ar".equals(c.getSharedPreferences("app", MODE_PRIVATE).getString("lang", ""))) { Locale l = Locale.forLanguageTag("ar-IQ-u-nu-latn"); Locale.setDefault(l); f.setLocale(l); }
+    return f;
+  }
+  @Override protected void attachBaseContext(Context c) { super.attachBaseContext(c.createConfigurationContext(speak(c, c.getResources().getConfiguration()))); }
   @Override protected void onStop() { super.onStop(); web.evaluateJavascript("window.appStopped && appStopped()", null); }
   // The recent-apps view keeps drawing the app while another screen is in charge. Side by side with another app it stays readable.
   @Override public void onTopResumedActivityChanged(boolean top) { super.onTopResumedActivityChanged(top); cover.setVisibility(!top && hide && !isInMultiWindowMode() ? View.VISIBLE : View.GONE); }
@@ -218,11 +228,11 @@ public class MainActivity extends Activity {
       return r == BiometricManager.BIOMETRIC_SUCCESS ? "ok" : r == BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED ? "none" : "no";
     }
     /** Shows the phone's own window. The app only learns whether it matched. */
-    @JavascriptInterface public void askBio(int id, String title) {
+    @JavascriptInterface public void askBio(int id, String title, String no) {
       runOnUiThread(() -> {
         try {
           BiometricPrompt.Builder b = new BiometricPrompt.Builder(MainActivity.this).setTitle(title).setConfirmationRequired(false)
-              .setNegativeButton("Use PIN", getMainExecutor(), (d, w) -> bioDone(id, "cancel"));
+              .setNegativeButton(no, getMainExecutor(), (d, w) -> bioDone(id, "cancel"));
           if (Build.VERSION.SDK_INT >= 30) b.setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_WEAK);
           b.build().authenticate(new CancellationSignal(), getMainExecutor(), new BiometricPrompt.AuthenticationCallback() {
             @Override public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult r) { bioDone(id, "ok"); }
@@ -235,6 +245,15 @@ public class MainActivity extends Activity {
     }
     private void bioDone(int id, String result) { web.evaluateJavascript("nativeDone(" + id + ",'" + result + "')", null); }
 
+    @JavascriptInterface @SuppressWarnings("deprecation") public void setLang(String lang) {
+      if (lang.equals(getSharedPreferences("app", MODE_PRIVATE).getString("lang", "en"))) return;
+      getSharedPreferences("app", MODE_PRIVATE).edit().putString("lang", lang).apply();
+      runOnUiThread(() -> {
+        Configuration phone = android.content.res.Resources.getSystem().getConfiguration();
+        Locale.setDefault(phone.getLocales().get(0));
+        getResources().updateConfiguration(speak(MainActivity.this, phone), getResources().getDisplayMetrics());
+      });
+    }
     @JavascriptInterface public void leave() { runOnUiThread(() -> moveTaskToBack(true)); }
     @JavascriptInterface public void setBars(boolean dark) {
       runOnUiThread(() -> {

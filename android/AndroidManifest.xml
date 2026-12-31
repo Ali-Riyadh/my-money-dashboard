@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- No internet permission: the app cannot send anything. The only permission is to ask the phone for a fingerprint or face check. -->
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.aliriyadh.mymoney" android:versionCode="6" android:versionName="4.2.2">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.aliriyadh.mymoney" android:versionCode="7" android:versionName="4.3.0">
   <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="36" />
   <uses-permission android:name="android.permission.USE_BIOMETRIC" />
   <application android:label="Purselight" android:icon="@mipmap/ic_launcher" android:allowBackup="false" android:dataExtractionRules="@xml/no_transfer" android:usesCleartextTraffic="false" android:enableOnBackInvokedCallback="false" android:theme="@style/App">
