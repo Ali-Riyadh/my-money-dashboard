@@ -235,6 +235,7 @@ public class MainActivity extends Activity {
     }
     private void bioDone(int id, String result) { web.evaluateJavascript("nativeDone(" + id + ",'" + result + "')", null); }
 
+    @JavascriptInterface public void leave() { runOnUiThread(() -> moveTaskToBack(true)); }
     @JavascriptInterface public void setBars(boolean dark) {
       runOnUiThread(() -> {
         paint(dark);

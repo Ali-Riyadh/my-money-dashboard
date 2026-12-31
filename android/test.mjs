@@ -42,7 +42,7 @@ async function fingerprint(B2) {
   ok(await js("JSON.parse(localStorage.getItem('iqd-money-dashboard-v1-lock')).after === 0"), 'a new PIN locks right away');
   const back = async (what, wait = 700) => { await sleep(wait); sh(`am start -n ${PKG}/.MainActivity`); await sleep(2500); ok(await lockOpen() && !(await text()) && await shows(/Open Purselight/), `${what}: locked, asks for the fingerprint`); finger(1); await sleep(3000); ok(!(await lockOpen()) && (await text()).length > 50, `${what}: the finger opens it, and it stays open`); };
   sh('input keyevent 3'); await back('home button');
-  await tab('home'); sh('input keyevent 4'); await sleep(1500); ok(!top().includes(PKG), 'back button leaves the app'); await back('back button');
+  await tab('home'); sh('input keyevent 4'); await sleep(1200); await click('dialog .pri'); await sleep(1500); ok(!top().includes(PKG), 'back button, Yes: leaves the app'); await back('back button');
   await click('[data-act=add]'); await js("document.getElementById('tNote').value='half typed'"); sh('input keyevent 223'); await sleep(2500); ok(await lockOpen(), 'screen off: locked at once');
   sh('input keyevent 224'); await sleep(1200); sh('wm dismiss-keyguard'); await sleep(1500); sh('input text 1111'); sh('input keyevent 66'); await back('screen off', 2500);
   ok(await js("document.getElementById('dlg').open && document.getElementById('tNote').value === 'half typed'"), 'a half typed entry is still there'); await click('[data-act=close]');
@@ -59,7 +59,7 @@ try {
   sh('settings put global hide_error_dialogs 1'); sh('logcat -G 16M'); // the test phone's own "not responding" popups would swallow taps; freezes of this app are checked at the end
   await sleep(150000); // a new emulator restarts Google services in its first minutes, which closes apps that use them
   adb('install', `${OUT}/previous-debug.apk`); await start(); await load(data); await click('dialog .pri'); await sleep(2500); ok((await text()).includes(BAL) && (await js("document.querySelector('h1').innerText")) === 'Purselight', 'previous version has data'); await stop();
-  adb('install', '-r', `${OUT}/app-debug.apk`); await start(); ok((await js("document.querySelector('h1').innerText")) === 'Purselight' && (await text()).includes(BAL), 'updating over it keeps the data'); ok(/versionCode=5 .*targetSdk=36/.test(sh(`dumpsys package ${PKG}`)), 'version 4.2.1 for Android 16'); await stop(); adb('uninstall', PKG);
+  adb('install', '-r', `${OUT}/app-debug.apk`); await start(); ok((await js("document.querySelector('h1').innerText")) === 'Purselight' && (await text()).includes(BAL), 'updating over it keeps the data'); ok(/versionCode=6 .*targetSdk=36/.test(sh(`dumpsys package ${PKG}`)), 'version 4.2.2 for Android 16'); await stop(); adb('uninstall', PKG);
   had = autoFile().n; adb('install', '-r', `${OUT}/app-debug.apk`);
   ok(!/INTERNET/.test(sh(`dumpsys package ${PKG}`)), 'no internet permission');
   await start(); ok((await text()).includes('Start with what you have'), 'opens empty'); ok((await js("document.getElementById('status').innerText")).includes('Saved on this phone'), 'database works'); shot('1-first');
@@ -75,7 +75,10 @@ try {
   let a = autoFile(); ok(a.d.tx.length === 3 && a.n === had + 1, `automatic backup in Documents (${had} before, ${a.n} now, ${a.d.tx.length} entries) ${a.e || ''}`); ok(a.d.tx.some(t => t.note === 'راتب'), 'Arabic text kept in the backup');
   await tab('settings'); await sleep(800); await js('scrollTo(0,700)'); await sleep(500); shot('4-settings'); ok(!(await text()).includes('Did not work') && (await text()).includes('Automatic backup'), 'settings show the backup');
   await tab('plan'); sh('input keyevent 4'); await sleep(1200); ok((await text()).includes(B2), 'back button returns Home'); await click('[data-act=add]'); sh('input keyevent 4'); await sleep(1200); ok(!(await js("document.getElementById('dlg').open")), 'back button closes a sheet');
-  sh('input keyevent 4'); await sleep(1500); ok(!top().includes(PKG), 'back on Home leaves the app'); await stop(); await start(); ok((await text()).includes(B2), 'data there after closing the app');
+  const asks = () => js("document.getElementById('dlg').open && document.getElementById('dlg').innerText.includes('Close Purselight?')");
+  sh('input keyevent 4'); await sleep(1500); ok(top().includes(PKG) && await asks(), 'back on Home asks first'); shot('2f-close'); await click('[data-act=close]'); await sleep(600); ok(top().includes(PKG) && !(await asks()), 'No: stays open');
+  sh('input keyevent 4'); await sleep(1200); sh('input keyevent 4'); await sleep(1200); ok(top().includes(PKG) && !(await asks()), 'back again counts as No');
+  sh('input keyevent 4'); await sleep(1200); await click('dialog .pri'); await sleep(1500); ok(!top().includes(PKG), 'Yes: leaves the app'); sh(`am start -n ${PKG}/.MainActivity`); await sleep(2000); ok((await text()).includes(B2) && !(await asks()), 'opens again without the message'); await stop(); await start(); ok((await text()).includes(B2), 'data there after closing the app');
   ok(/Success/.test(sh('pm clear com.android.chrome')), 'Chrome data cleared'); await stop(); await start(); ok((await text()).includes(B2), 'data there after clearing Chrome');
   adb('install', '-r', `${OUT}/app-debug.apk`); await start(); ok((await text()).includes(B2), 'data there after updating the app');
   await js("new Promise(r=>{localStorage.clear();const q=indexedDB.deleteDatabase('my-money-dashboard');q.onsuccess=q.onblocked=()=>r(1)})"); await stop(); await start(); ok((await text()).includes(B2), 'recovers from the second private copy if its web storage is wiped');
