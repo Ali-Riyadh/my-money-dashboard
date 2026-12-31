@@ -200,6 +200,8 @@ public class MainActivity extends Activity {
       });
     }
 
+    /** With the PIN on, the recent-apps view shows no picture of the amounts (Android 13 and newer). Screenshots still work. */
+    @JavascriptInterface public void hidePreview(boolean on) { if (Build.VERSION.SDK_INT >= 33) runOnUiThread(() -> setRecentsScreenshotEnabled(!on)); }
     /** Can the phone check a fingerprint, face or eye for apps? "none" means it can, but the person has not saved one yet. */
     @JavascriptInterface public String bioState() {
       BiometricManager m = getSystemService(BiometricManager.class);
