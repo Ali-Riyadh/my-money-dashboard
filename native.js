@@ -13,5 +13,6 @@ export const native = A ? {
   bio: () => A.bioState ? A.bioState() : 'no',
   askBio: title => new Promise(done => { waiting[++n] = done; A.askBio(n, title); }),
   hidePreview: on => A.hidePreview && A.hidePreview(on), // no picture of the app in the recent-apps view
+  leave: () => A.leave(),
   bars: dark => A.setBars(dark)
 } : null;

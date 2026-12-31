@@ -194,8 +194,9 @@ document.addEventListener('focusin', e => document.body.classList.toggle('typing
 document.addEventListener('focusout', () => document.body.classList.remove('typing'));
 matchMedia('(prefers-color-scheme:dark)').addEventListener('change', () => look());
 addEventListener('popstate', e => { if (Sh.isOpen()) Sh.close(); if (!locked) go((e.state && e.state.tab) || 'home', false); });
-// The phone's back button in the Android app: close a sheet, then go to Home, then leave
-window.appBack = () => { if (Sh.isOpen()) { Sh.close(); return true; } if (!locked && !store.blocked && ui.tab !== 'home') { go('home', false); return true; } if (canLock()) showLock(false, false, true); return false; };
+// The phone's back button in the Android app: close a sheet, then go to Home, then ask before leaving
+window.appBack = () => { if (Sh.isOpen()) { Sh.close(); return true; } if (!locked && !store.blocked && ui.tab !== 'home') { go('home', false); return true; } if (locked || store.blocked) return false; askLeave(); return true; };
+const askLeave = () => Sh.open('Close Purselight?', `<p style="margin:0">${lock.isOn() ? 'It will lock when it closes.' : 'Everything you saved is kept.'}</p><div class="acts two"><button class="pri">Yes</button><button type="button" class="sec" data-act="close">No</button></div>`, () => { Sh.close(); if (canLock()) showLock(false, false, true); native.leave(); });
 const canLock = () => lock.isOn() && !locked && !store.blocked;
 document.addEventListener('visibilitychange', async () => {
   document.body.classList.toggle('away', document.hidden && lock.isOn()); // nothing readable in the recent-apps view
