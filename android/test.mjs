@@ -8,7 +8,7 @@ async function start() {
   const how = sh(`am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n ${PKG}/.MainActivity`), t0 = Date.now(); let last = '';
   for (let i = 0; i < 40; i++) { await sleep(1500); const pid = sh(`pidof ${PKG}`).trim(); if (!pid) { last = 'not running'; if (i === 5 || i === 15) { died.push(sh(`dumpsys activity exit-info ${PKG}`).split('ApplicationExitInfo #').slice(0, 3).join('#')); fs.writeFileSync(`${OUT}/died-${died.length}.txt`, sh('logcat -d -b main,system,events,crash') ); sh(`am start -W -n ${PKG}/.MainActivity`); } continue; }
     try { adb('forward', 'tcp:9333', `localabstract:webview_devtools_remote_${pid}`); const t = (await (await fetch('http://127.0.0.1:9333/json')).json()).find(x => x.url.includes('appassets')); if (!t) { last = 'no page'; continue; }
-      ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise((a, b) => { ws.onopen = a; ws.onerror = b; }); await sleep(500); if (await js("!!document.querySelector('main').innerText")) return Date.now() - t0; last = 'page is blank'; } catch (e) { last = String(e.cause || e); } }
+      ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise((a, b) => { ws.onopen = a; ws.onerror = b; }); await sleep(500); if (await js("!!document.querySelector('main').innerText || !document.getElementById('lock').hidden")) return Date.now() - t0; last = 'page is blank'; } catch (e) { last = String(e.cause || e); } }
   throw new Error(`the app did not start (${last})\n${how}\n${top()}\npid ${sh(`pidof ${PKG}`)}`);
 }
 const js = e => new Promise((a, b) => { const n = ++id, t = setTimeout(() => b(new Error('no answer: ' + e)), 20000), f = m => { const d = JSON.parse(m.data); if (d.id !== n) return; clearTimeout(t); ws.removeEventListener('message', f); d.result.exceptionDetails ? b(new Error(JSON.stringify(d.result.exceptionDetails).slice(0, 400))) : a(d.result.result.value); }; ws.addEventListener('message', f); ws.send(JSON.stringify({ id: n, method: 'Runtime.evaluate', params: { expression: e, awaitPromise: true, returnByValue: true, userGesture: true } })); });
@@ -19,7 +19,7 @@ const autoFile = () => { const f = sh(`ls -tr "${AUTO}"`).trim().split('\n').fil
 // Fingerprint: saves one on the test phone the way a person would, then opens the app with it
 const ui = () => { sh('uiautomator dump /sdcard/u.xml'); return sh('cat /sdcard/u.xml'); }, finger = n => adb('emu', 'finger', 'touch', String(n));
 const press = (x, re) => { for (const m of x.matchAll(/<node [^>]*>/g)) { const t = (m[0].match(/ text="([^"]*)"/) || [])[1], b = m[0].match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/); if (t && re.test(t.trim()) && b) { sh(`input tap ${(+b[1] + +b[3]) / 2} ${(+b[2] + +b[4]) / 2}`); return t; } } return ''; };
-const shows = async re => { for (let i = 0; i < 8; i++) { if (re.test(ui())) return true; await sleep(800); } return false; };
+let missed = 0; const shows = async re => { for (let i = 0; i < 8; i++) { if (re.test(ui())) return true; await sleep(800); } const n = 'missed-' + ++missed; shot(n); fs.writeFileSync(`${OUT}/${n}.xml`, `${re}\n${ui()}`); return false; };
 const lockOpen = () => js("!document.getElementById('lock').hidden"), set = (i, v) => js(`document.getElementById('${i}').value='${v}'`);
 async function fingerprint(B2) {
   await tab('settings'); ok((await text()).includes('After you set a PIN'), 'settings mention fingerprint');
