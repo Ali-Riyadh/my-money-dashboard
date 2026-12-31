@@ -46,6 +46,8 @@ public class MainActivity extends Activity {
   private static final int PICK = 1, SAVE = 2, KEEP = 30;
   private WebView web;
   private FrameLayout frame;
+  private View cover; // hides the amounts while the recent-apps view is open, if the PIN is on
+  private volatile boolean hide;
   private View strip; // fills the space behind the phone's navigation bar
   private ValueCallback<Uri[]> picked;
   private String saveText;
@@ -80,6 +82,9 @@ public class MainActivity extends Activity {
     strip = new View(this);
     frame.addView(web, new FrameLayout.LayoutParams(-1, -1));
     frame.addView(strip, new FrameLayout.LayoutParams(-1, 0, Gravity.BOTTOM));
+    cover = new View(this);
+    cover.setVisibility(View.GONE);
+    frame.addView(cover, new FrameLayout.LayoutParams(-1, -1));
     paint(true);
     setContentView(frame);
     if (Build.VERSION.SDK_INT >= 30) {
@@ -105,6 +110,7 @@ public class MainActivity extends Activity {
     web.setBackgroundColor(page);
     frame.setBackgroundColor(page);
     strip.setBackgroundColor(card);
+    cover.setBackgroundColor(page);
   }
 
   private WebResourceResponse serve(Uri u) {
@@ -121,6 +127,9 @@ public class MainActivity extends Activity {
 
   @Override protected void onPause() { super.onPause(); web.onPause(); }
   @Override protected void onResume() { super.onResume(); web.onResume(); }
+  @Override protected void onStop() { super.onStop(); web.evaluateJavascript("window.appStopped && appStopped()", null); }
+  // The recent-apps view keeps drawing the app while another screen is in charge. Side by side with another app it stays readable.
+  @Override public void onTopResumedActivityChanged(boolean top) { super.onTopResumedActivityChanged(top); cover.setVisibility(!top && hide && !isInMultiWindowMode() ? View.VISIBLE : View.GONE); }
   @Override protected void onDestroy() { web.destroy(); super.onDestroy(); }
   @Override public void onBackPressed() {
     web.evaluateJavascript("!!(window.appBack && window.appBack())", handled -> { if (!"true".equals(handled)) moveTaskToBack(true); });
@@ -201,7 +210,7 @@ public class MainActivity extends Activity {
     }
 
     /** With the PIN on, the recent-apps view shows no picture of the amounts (Android 13 and newer). Screenshots still work. */
-    @JavascriptInterface public void hidePreview(boolean on) { if (Build.VERSION.SDK_INT >= 33) runOnUiThread(() -> setRecentsScreenshotEnabled(!on)); }
+    @JavascriptInterface public void hidePreview(boolean on) { hide = on; if (Build.VERSION.SDK_INT >= 33) runOnUiThread(() -> setRecentsScreenshotEnabled(!on)); }
     /** Can the phone check a fingerprint, face or eye for apps? "none" means it can, but the person has not saved one yet. */
     @JavascriptInterface public String bioState() {
       BiometricManager m = getSystemService(BiometricManager.class);
