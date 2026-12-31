@@ -7,8 +7,11 @@ import android.content.ContentValues;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.database.Cursor;
+import android.hardware.biometrics.BiometricManager;
+import android.hardware.biometrics.BiometricPrompt;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.CancellationSignal;
 import android.provider.MediaStore;
 import android.util.AtomicFile;
 import android.graphics.Insets;
@@ -196,6 +199,30 @@ public class MainActivity extends Activity {
         } catch (RuntimeException e) { saveText = null; web.evaluateJavascript("nativeDone(" + id + ",false)", null); }
       });
     }
+
+    /** Can the phone check a fingerprint, face or eye for apps? "none" means it can, but the person has not saved one yet. */
+    @JavascriptInterface public String bioState() {
+      BiometricManager m = getSystemService(BiometricManager.class);
+      int r = m == null ? BiometricManager.BIOMETRIC_ERROR_NO_HARDWARE : Build.VERSION.SDK_INT >= 30 ? m.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK) : m.canAuthenticate();
+      return r == BiometricManager.BIOMETRIC_SUCCESS ? "ok" : r == BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED ? "none" : "no";
+    }
+    /** Shows the phone's own window. The app only learns whether it matched. */
+    @JavascriptInterface public void askBio(int id, String title) {
+      runOnUiThread(() -> {
+        try {
+          BiometricPrompt.Builder b = new BiometricPrompt.Builder(MainActivity.this).setTitle(title).setConfirmationRequired(false)
+              .setNegativeButton("Use PIN", getMainExecutor(), (d, w) -> bioDone(id, "cancel"));
+          if (Build.VERSION.SDK_INT >= 30) b.setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_WEAK);
+          b.build().authenticate(new CancellationSignal(), getMainExecutor(), new BiometricPrompt.AuthenticationCallback() {
+            @Override public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult r) { bioDone(id, "ok"); }
+            @Override public void onAuthenticationError(int code, CharSequence why) {
+              bioDone(id, code == BiometricPrompt.BIOMETRIC_ERROR_CANCELED ? "gone" : code == BiometricPrompt.BIOMETRIC_ERROR_LOCKOUT || code == BiometricPrompt.BIOMETRIC_ERROR_LOCKOUT_PERMANENT ? "wait" : "cancel");
+            }
+          });
+        } catch (RuntimeException e) { bioDone(id, "cancel"); }
+      });
+    }
+    private void bioDone(int id, String result) { web.evaluateJavascript("nativeDone(" + id + ",'" + result + "')", null); }
 
     @JavascriptInterface public void setBars(boolean dark) {
       runOnUiThread(() -> {

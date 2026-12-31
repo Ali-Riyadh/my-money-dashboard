@@ -16,6 +16,34 @@ const click = async s => { await js(`document.querySelector(${JSON.stringify(s)}
 const stop = async () => { try { ws.close(); } catch (e) {} sh(`am force-stop ${PKG}`); await sleep(1000); }, top = () => sh('dumpsys activity activities | grep -E "topResumedActivity|ResumedActivity"');
 const load = async o => { await js(`(()=>{const d=new DataTransfer();d.items.add(new File([${JSON.stringify(JSON.stringify(o))}],'b.json'));const f=document.getElementById('file');f.files=d.files;f.dispatchEvent(new Event('change'))})()`); await sleep(1200); };
 const autoFile = () => { const f = sh(`ls -tr "${AUTO}"`).trim().split('\n').filter(x => x.includes('auto')); try { return { n: f.length, d: JSON.parse(sh(`cat "${AUTO}/${f.at(-1)}"`)) }; } catch (e) { return { n: f.length, d: { tx: [] }, e: String(e) }; } };
+// Fingerprint: saves one on the test phone the way a person would, then opens the app with it
+const ui = () => { sh('uiautomator dump /sdcard/u.xml'); return sh('cat /sdcard/u.xml'); }, finger = n => adb('emu', 'finger', 'touch', String(n));
+const press = (x, re) => { for (const m of x.matchAll(/<node [^>]*>/g)) { const t = (m[0].match(/ text="([^"]*)"/) || [])[1], b = m[0].match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/); if (t && re.test(t.trim()) && b) { sh(`input tap ${(+b[1] + +b[3]) / 2} ${(+b[2] + +b[4]) / 2}`); return t; } } return ''; };
+const shows = async re => { for (let i = 0; i < 8; i++) { if (re.test(ui())) return true; await sleep(800); } return false; };
+const lockOpen = () => js("!document.getElementById('lock').hidden"), set = (i, v) => js(`document.getElementById('${i}').value='${v}'`);
+async function fingerprint(B2) {
+  await tab('settings'); ok((await text()).includes('After you set a PIN'), 'settings mention fingerprint');
+  const newPin = async () => { await click('[data-act=pinon]'); await set('n1', '482915'); await set('n2', '482915'); await click('dialog .pri'); await sleep(4000); await click('dialog .pri'); };
+  await newPin(); ok((await text()).includes('in the phone settings first') && !(await js("!!document.querySelector('[data-act=bioon]')")), 'with no fingerprint saved it says so');
+  sh('locksettings set-pin 1111'); sh('am start -a android.settings.FINGERPRINT_ENROLL'); await sleep(4000); let log = '';
+  for (let i = 0; i < 45; i++) {
+    const x = ui(); log = x; if (/Fingerprint added|added successfully/i.test(x)) { press(x, /^done$/i); break; }
+    if (/re-enter your pin|enter your( device)? pin|confirm your pin|password="true"/i.test(x) && !/fingerprint sensor/i.test(x)) { sh('input text 1111'); sh('input keyevent 66'); await sleep(2500); continue; }
+    if (press(x, /^(more|i agree|agree|next|start|continue)$/i)) { await sleep(1500); continue; }
+    finger(1); await sleep(900);
+  }
+  if (!/added/i.test(log)) { shot('9-enroll'); fs.writeFileSync(`${OUT}/enroll.xml`, log); }
+  sh('input keyevent 3'); await sleep(1500); await stop(); await start(); ok(await lockOpen(), 'PIN screen shown before fingerprint is on');
+  await set('pin', '482915'); await click('#lock .pri'); await sleep(4000); ok((await text()).includes(B2), 'PIN opens the app'); await tab('settings');
+  await click('[data-act=bioon]'); await set('n1', '111222'); await click('dialog .pri'); await sleep(4000); ok((await js("document.getElementById('dlg').innerText")).includes('not right'), 'turning it on needs the PIN');
+  await set('n1', '482915'); await click('dialog .pri'); await sleep(3000); ok(await shows(/Turn on for Purselight/), 'the phone asks for the fingerprint'); shot('9-turn-on'); finger(1); await sleep(3000); ok((await text()).includes('Turn off fingerprint'), 'fingerprint turned on'); shot('9-settings');
+  await stop(); await start(); ok(await lockOpen() && !(await text()), 'locked at start, no amounts on the page'); ok(await shows(/Open Purselight/), 'fingerprint window opens by itself'); shot('9-lock'); finger(2); await sleep(1500); ok(await lockOpen(), 'a different finger does not open it'); finger(1); await sleep(3000); ok(!(await lockOpen()) && (await text()).includes(B2), 'the saved finger opens it');
+  await stop(); await start(); await shows(/Use PIN/); press(ui(), /^use pin$/i); await sleep(1500); ok(await lockOpen() && !/Open Purselight/.test(ui()), 'Use PIN closes the window'); await set('pin', '482915'); await click('#lock .pri'); await sleep(4000); ok((await text()).includes(B2), 'the PIN still opens it');
+  await tab('settings'); await js("(()=>{const e=document.getElementById('after');e.value='0';e.dispatchEvent(new Event('change',{bubbles:true}))})()"); sh('input keyevent 3'); await sleep(2500); sh(`am start -n ${PKG}/.MainActivity`); await sleep(2500); ok(await lockOpen() && await shows(/Open Purselight/), 'locks after leaving and asks again');
+  sh('input keyevent 3'); await sleep(2500); sh(`am start -n ${PKG}/.MainActivity`); await sleep(2500); ok(await shows(/Open Purselight/), 'asks again after leaving during the scan'); finger(1); await sleep(3000); ok(!(await lockOpen()), 'and still opens');
+  adb('install', '-r', `${OUT}/app-debug.apk`); await start(); ok(await shows(/Open Purselight/), 'fingerprint stays on after updating'); finger(1); await sleep(3000); ok((await text()).includes(B2), 'data there after updating with the lock on');
+  await stop(); sh('locksettings clear --old 1111'); await sleep(2000); await start(); ok(await lockOpen() && !(await js("!!document.querySelector('.bio')")), 'fingerprint removed from the phone: PIN only'); await set('pin', '482915'); await click('#lock .pri'); await sleep(4000); ok((await text()).includes(B2), 'and the PIN opens it');
+}
 const now = new Date(), day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
 const data = { v: 2, start: 25010128, salary: 1299090, budget: 300000, tx: [{ id: 1001, date: day, type: 'inc', amount: 1299090, note: 'راتب', salary: true }, { id: 1002, date: day, type: 'exp', amount: 25000, note: 'Food', cat: 'food' }] }, BAL = '26,284,218';
 let had = 0;
@@ -23,7 +51,7 @@ try {
   sh('settings put global hide_error_dialogs 1'); sh('logcat -G 16M'); // the test phone's own "not responding" popups would swallow taps; freezes of this app are checked at the end
   await sleep(150000); // a new emulator restarts Google services in its first minutes, which closes apps that use them
   adb('install', `${OUT}/previous-debug.apk`); await start(); await load(data); await click('dialog .pri'); await sleep(2500); ok((await text()).includes(BAL) && (await js("document.querySelector('h1').innerText")) === 'Purselight', 'previous version has data'); await stop();
-  adb('install', '-r', `${OUT}/app-debug.apk`); await start(); ok((await js("document.querySelector('h1').innerText")) === 'Purselight' && (await text()).includes(BAL), 'updating over it keeps the data'); ok(/versionCode=3 .*targetSdk=36/.test(sh(`dumpsys package ${PKG}`)), 'version 4.1.0 for Android 16'); await stop(); adb('uninstall', PKG);
+  adb('install', '-r', `${OUT}/app-debug.apk`); await start(); ok((await js("document.querySelector('h1').innerText")) === 'Purselight' && (await text()).includes(BAL), 'updating over it keeps the data'); ok(/versionCode=4 .*targetSdk=36/.test(sh(`dumpsys package ${PKG}`)), 'version 4.2.0 for Android 16'); await stop(); adb('uninstall', PKG);
   had = autoFile().n; adb('install', '-r', `${OUT}/app-debug.apk`);
   ok(!/INTERNET/.test(sh(`dumpsys package ${PKG}`)), 'no internet permission');
   await start(); ok((await text()).includes('Start with what you have'), 'opens empty'); ok((await js("document.getElementById('status').innerText")).includes('Saved on this phone'), 'database works'); shot('1-first');
@@ -52,6 +80,7 @@ try {
   await stop(); adb('uninstall', PKG); a = autoFile(); ok(a.d.tx.length === 3, 'backup file stays after uninstalling'); adb('install', `${OUT}/app-debug.apk`); await start(); await load(a.d); await click('dialog .pri'); await sleep(2500); ok((await text()).includes(B2), 'new install restored from that file');
   a = autoFile(); ok(a.d.tx.length === 3 && a.n === had + 2, 'new install makes its own backup and leaves the old one');
   adb('reboot'); await sleep(20000); adb('wait-for-device'); for (let i = 0; i < 60 && sh('getprop sys.boot_completed').trim() !== '1'; i++) await sleep(3000); await sleep(15000); await start(); ok((await text()).includes(B2), 'data there after restarting the phone');
+  await fingerprint(B2);
   await stop(); adb('uninstall', PKG); adb('install', `${OUT}/app-release-test.apk`); sh('logcat -c'); adb('shell', `am start -W -n ${PKG}/.MainActivity`); await sleep(9000); shot('7-release'); ok(top().includes(PKG) && !/FATAL EXCEPTION/.test(adb('logcat', '-d')), 'release version starts'); ok(!/DEBUGGABLE/.test(sh(`dumpsys package ${PKG}`)), 'release version has debugging off');
   adb('uninstall', PKG); adb('install', `${OUT}/app-bundle-test.apk`); sh('logcat -c'); adb('shell', `am start -W -n ${PKG}/.MainActivity`); await sleep(9000); shot('8-from-bundle'); ok(top().includes(PKG) && !/FATAL EXCEPTION/.test(adb('logcat', '-d')), 'Google Play file installs and starts');
 } catch (e) { ok(false, 'stopped: ' + (e.stack || e) + '\n' + sh(`dumpsys activity exit-info ${PKG}`).split('ApplicationExitInfo #').slice(0, 3).join('#') + top()); try { shot('error'); } catch (x) {} fs.writeFileSync(`${OUT}/logcat.txt`, sh('logcat -d -t 9000')); }
