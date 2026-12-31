@@ -15,13 +15,15 @@ async function hash(text, salt, rounds) {
 export async function turnOn(pin, after) {
   const salt = hex(crypto.getRandomValues(new Uint8Array(16))), A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   const code = [...crypto.getRandomValues(new Uint8Array(12))].map(x => A[x % 32]).join('');
-  set({ salt, rounds: ROUNDS, pin: await hash(pin, salt, ROUNDS), code: await hash(code, salt, ROUNDS), after, fails: 0, until: 0 });
+  set({ v: 2, salt, rounds: ROUNDS, pin: await hash(pin, salt, ROUNDS), code: await hash(code, salt, ROUNDS), after, fails: 0, until: 0 });
   return code.match(/.{4}/g).join('-');
 }
 export const turnOff = () => localStorage.removeItem(K);
 // Fingerprint or face: only whether it is on. The phone does the check and never shares the fingerprint or face with the app.
 export const bio = () => !!(get() || {}).bio;
 export const setBio = on => set({ ...get(), bio: on });
+// Before 4.2.1 every new PIN waited 1 minute before locking, without asking. Once, change that to locking right away.
+export function upgrade() { const l = get(); if (l && !l.v) set({ ...l, v: 2, after: l.after === 60 ? 0 : l.after }); }
 export const setDelay = after => set({ ...get(), after });
 export const waitLeft = () => Math.max(0, Math.ceil(((get() || {}).until - Date.now()) / 1000) || 0);
 /* Checks a PIN or recovery code. Wrong tries are stored, so reloading the page does not reset the wait. */

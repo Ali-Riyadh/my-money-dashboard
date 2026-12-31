@@ -10,10 +10,14 @@ import { summary } from './backup.js';
 
 const dlg = $('dlg'); let onSubmit = null, busy = false; export let sheet = {};
 export const isOpen = () => dlg.open;
-export const close = () => dlg.close();
+export const close = () => { want = false; dlg.close(); };
+// While the app is locked an open sheet is put aside, with everything typed in it, and comes back after unlocking
+let held = false, want = false;
+export function hold() { if (held) return; held = true; want = dlg.open; if (dlg.open) dlg.close(); }
+export function release() { held = false; if (want) { want = false; dlg.showModal(); } }
 export function open(title, body, submit) {
   dlg.innerHTML = `<form novalidate><div class="split" style="align-items:center"><h2 tabindex="-1" autofocus dir="auto">${title}</h2><button type="button" class="icon" data-act="close" aria-label="Close"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button></div>${body}</form>`;
-  onSubmit = submit; busy = false; if (!dlg.open) dlg.showModal(); dlg.scrollTop = 0;
+  onSubmit = submit; busy = false; if (held) { want = true; return; } if (!dlg.open) dlg.showModal(); dlg.scrollTop = 0;
 }
 export function fail(m, id) {
   let e = dlg.querySelector('.err');
@@ -21,7 +25,7 @@ export function fail(m, id) {
   e.textContent = m; e.scrollIntoView({ block: 'nearest' }); if (id && $(id)) $(id).focus();
 }
 /* A second tap while saving is ignored. If saving fails the sheet stays open with everything typed. */
-export async function submit() { if (busy || !onSubmit) return; busy = true; try { await onSubmit(); } catch (e) { if (dlg.open) fail(e.shown ? e.message : 'That did not work. Nothing was changed.'); else toast(e.message); } finally { busy = false; } }
+export async function submit() { if (busy || !onSubmit) return; busy = true; try { await onSubmit(); } catch (e) { if (dlg.open || want) fail(e.shown ? e.message : 'That did not work. Nothing was changed.'); else toast(e.message); } finally { busy = false; } }
 export const ask = (title, text, yes, fn) => open(title, `<p>${text}</p><div class="acts"><button class="pri">${yes}</button><button type="button" class="sec" data-act="close">Cancel</button></div>`, async () => { await fn(); close(); });
 let timer;
 export function toast(m, undo) {
@@ -30,7 +34,7 @@ export function toast(m, undo) {
   t.hidden = false; clearTimeout(timer); timer = setTimeout(() => t.hidden = true, undo ? 7000 : 4000);
 }
 /* Save a change, close the sheet and offer Undo */
-export async function saveAs(change, message, undoable = true) { const inverse = await save(change); if (dlg.open) close(); toast(message, undoable ? () => commit(inverse) : null); }
+export async function saveAs(change, message, undoable = true) { const inverse = await save(change); close(); toast(message, undoable ? () => commit(inverse) : null); }
 
 const S = V; // amounts in the currency being shown; save() turns them back
 const actions = (yes, del, id) => `<div class="acts"><button class="pri">${yes}</button>${del ? `<button type="button" class="sec danger" data-act="${del}" data-v="${id}">Delete</button>` : ''}</div>`;

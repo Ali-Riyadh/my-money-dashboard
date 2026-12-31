@@ -11,7 +11,7 @@ import { pwa, start as startPwa, install, applyUpdate } from './pwa.js';
 import { probe, pickSegment } from './charts.js';
 import { V, save, otherOf } from './currency.js';
 import { sample } from './sample.js';
-import { native } from './native.js';
+import { native, trip } from './native.js';
 
 const S = V, raw = () => store.S, by = (k, v) => S()[k].find(x => String(x.id) === String(v)), main = $('main'); let locked = false, lastDay = today(), lastCur = '';
 
@@ -91,7 +91,7 @@ const A = {
   snooze: () => commit({ main: { snooze: today() } }), notice(v) { store.notices.splice(+v, 1); chrome(); },
   async export() { if (await giveFile(backupName(), 'application/json', backupText({ ...raw(), lastBackup: today() }))) { await commit({ main: { lastBackup: today() } }); toast('Backup file created'); } },
   async csv() { if (await giveFile(`purselight-${today()}.csv`, 'text/csv', csvText(raw()))) toast('CSV file created'); },
-  import: () => $('file').click(),
+  import() { trip.at = Date.now(); $('file').click(); },
   erase: () => Sh.ask('Erase everything?', `This removes all ${plural(S().tx.length, 'entry', 'entries')}, bills, goals and settings from the app. A restore point stays on this phone, but save a backup file first to be sure.`, 'Erase everything', async () => { const prev = await replaceAll(blank(), 'Before erasing everything'); swapped('Everything erased')(prev); }),
   async snapnow() { await snapshot('Made by you'); await details(); toast('Restore point made'); },
   async snap(v) {
@@ -107,13 +107,13 @@ const A = {
   install, update: applyUpdate,
   pinon: () => Sh.open('Set a PIN', `<label for="n1">New PIN, 6 to 10 digits</label><input id="n1" type="password" inputmode="numeric" autocomplete="off" maxlength="10"><label for="n2">Type it again</label><input id="n2" type="password" inputmode="numeric" autocomplete="off" maxlength="10"><div class="acts"><button class="pri">Set PIN</button></div>`, async () => {
     const p = latin($('n1').value); if (!/^\d{6,10}$/.test(p)) return Sh.fail('Use 6 to 10 digits.', 'n1'); if (/^(\d)\1+$/.test(p) || '01234567890'.includes(p) || '09876543210'.includes(p)) return Sh.fail('That PIN is too easy to guess.', 'n1'); if (p !== latin($('n2').value)) return Sh.fail('The two PINs are different.', 'n2');
-    const code = await lock.turnOn(p, 60);
+    const code = await lock.turnOn(p, 0); guard();
     Sh.open('Write down this code', `<p style="margin:0">If you forget the PIN, only this code opens the app. It is shown once. Keep it off this phone.</p><div class="code-show">${code}</div><div class="acts"><button class="pri">I wrote it down</button></div>`, () => { Sh.close(); render(); toast('PIN lock is on'); });
   }),
-  pinoff: () => Sh.open('Turn off the PIN', `<label for="n1">Current PIN</label><input id="n1" type="password" inputmode="numeric" autocomplete="off" maxlength="10"><div class="acts"><button class="pri">Turn off PIN</button></div>`, async () => { if (!await lock.check(latin($('n1').value))) return Sh.fail(wrong(), 'n1'); lock.turnOff(); Sh.close(); render(); toast('PIN lock is off'); }),
+  pinoff: () => Sh.open('Turn off the PIN', `<label for="n1">Current PIN</label><input id="n1" type="password" inputmode="numeric" autocomplete="off" maxlength="10"><div class="acts"><button class="pri">Turn off PIN</button></div>`, async () => { if (!await lock.check(latin($('n1').value))) return Sh.fail(wrong(), 'n1'); lock.turnOff(); guard(); Sh.close(); render(); toast('PIN lock is off'); }),
   bioon: () => Sh.open('Fingerprint or face', `<p class="small muted" style="margin:0">Every fingerprint or face saved on this phone will open Purselight. Face unlock can be easier to fool than a fingerprint. Your PIN keeps working.</p><label for="n1">Current PIN</label><input id="n1" type="password" inputmode="numeric" autocomplete="off" maxlength="10"><div class="acts"><button class="pri">Continue</button></div>`, async () => {
     if (!await lock.check(latin($('n1').value))) return Sh.fail(wrong(), 'n1');
-    const r = await native.askBio('Turn on for Purselight'); if (r === 'ok') lock.setBio(true); if (locked) return;
+    trip.at = Date.now(); const r = await native.askBio('Turn on for Purselight'); if (r === 'ok') lock.setBio(true); if (locked) return r === 'ok' && Sh.close();
     if (r !== 'ok') return Sh.isOpen() && Sh.fail(r === 'wait' ? 'Too many tries. Wait a little and try again.' : 'Not confirmed, so it is still off. Try again.');
     Sh.close(); render(); toast('Fingerprint or face is on');
   }),
@@ -124,15 +124,17 @@ const wrong = () => lock.waitLeft() ? `Too many tries. Wait ${lock.waitLeft()} s
 
 /* ---------- PIN screen ---------- */
 const bioReady = () => !!native && lock.bio() && native.bio() === 'ok';
-function showLock(code = false, ask = true) {
-  locked = true; if (Sh.isOpen()) Sh.close(); main.innerHTML = ''; $('toast').hidden = true; look();
+const guard = () => native && native.hidePreview(lock.isOn());
+/* leaving: the lock goes up while the app is on its way out, so nothing is asked until it is back */
+function showLock(code = false, ask = true, leaving = false) {
+  locked = true; left = 0; document.body.classList.add('locked'); Sh.hold(); main.innerHTML = ''; $('toast').hidden = true; look();
   document.querySelector('header').inert = document.querySelector('nav').inert = true;
   $('lock').hidden = false;
   $('lock').innerHTML = `<form><h2>Purselight is locked</h2><label for="pin">${code ? 'Recovery code' : 'PIN'}</label><input id="pin" class="${code ? 'code' : ''}" ${code ? 'autocapitalize="characters"' : 'type="password" inputmode="numeric" maxlength="10"'} autocomplete="off" enterkeyhint="go"><p class="err" role="alert" hidden></p><div class="acts"><button class="pri">Open</button></div>${!code && bioReady() ? '<button type="button" class="sec bio" data-act="biouse">Use fingerprint or face</button>' : ''}<button type="button" class="txt" data-act="${code ? 'usepin' : 'usecode'}">${code ? 'Use the PIN' : 'Forgot the PIN?'}</button></form>`;
-  if (ask && !code && bioReady()) scan(); else $('pin').focus();
+  if (leaving) return; if (ask && !code && bioReady()) scan(); else $('pin').focus();
 }
 /* The phone's own fingerprint or face window. If the phone closed it because the app was left, it comes back when the app does. */
-let scanning = false, again = false, refused = 0;
+let left = 0, away = false, scanning = false, again = false, refused = 0;
 async function scan() {
   if (scanning || !bioReady()) return; scanning = true; again = false;
   const r = await native.askBio('Open Purselight'); scanning = false;
@@ -140,11 +142,11 @@ async function scan() {
   if (r === 'gone') { if (again) scan(); return; }
   refused = Date.now(); if (r === 'wait') { const e = $('lock').querySelector('.err'); e.hidden = false; e.textContent = 'Too many tries. Use the PIN.'; }
 }
-async function enter() { locked = false; $('lock').hidden = true; $('lock').innerHTML = ''; document.querySelector('header').inert = document.querySelector('nav').inert = false; await opened(); }
+async function enter() { locked = false; left = 0; document.body.classList.remove('locked'); $('lock').hidden = true; $('lock').innerHTML = ''; document.querySelector('header').inert = document.querySelector('nav').inert = false; await opened(); Sh.release(); }
 async function unlock() {
   const byCode = $('pin').classList.contains('code'), e = $('lock').querySelector('.err'), ok = await lock.check(latin($('pin').value), byCode ? 'code' : 'pin');
   if (!ok) { e.hidden = false; e.textContent = wrong(); $('pin').value = ''; return; }
-  if (byCode) lock.turnOff();
+  if (byCode) { lock.turnOff(); guard(); }
   await enter();
   if (byCode) toast('PIN removed. Set a new one in Settings.');
 }
@@ -192,13 +194,16 @@ document.addEventListener('focusout', () => document.body.classList.remove('typi
 matchMedia('(prefers-color-scheme:dark)').addEventListener('change', () => look());
 addEventListener('popstate', e => { if (Sh.isOpen()) Sh.close(); if (!locked) go((e.state && e.state.tab) || 'home', false); });
 // The phone's back button in the Android app: close a sheet, then go to Home, then leave
-window.appBack = () => { if (Sh.isOpen()) { Sh.close(); return true; } if (!locked && !store.blocked && ui.tab !== 'home') { go('home', false); return true; } return false; };
-let left = 0;
+window.appBack = () => { if (Sh.isOpen()) { Sh.close(); return true; } if (!locked && !store.blocked && ui.tab !== 'home') { go('home', false); return true; } if (canLock()) showLock(false, false, true); return false; };
+const canLock = () => lock.isOn() && !locked && !store.blocked;
 document.addEventListener('visibilitychange', async () => {
   document.body.classList.toggle('away', document.hidden && lock.isOn()); // nothing readable in the recent-apps view
-  if (document.hidden) { left = Date.now(); autoBackup(backupText, true); return; }
-  if (locked) { if (scanning) again = true; else if (Date.now() - refused > 1500 && !$('lock').querySelector('.code') && !$('pin').value) scan(); return; }
-  if (lock.isOn() && !locked && !store.blocked && left && Date.now() - left >= lock.delay() * 1000) return showLock();
+  if (document.hidden) {
+    autoBackup(backupText, true); if (!canLock()) return;
+    left = Date.now(); away = left - trip.at < 3000; if (!away && !lock.delay()) showLock(false, false, true); return;
+  }
+  if (locked) { if (scanning) again = true; else if (Date.now() - refused > 1500 && !$('lock').querySelector('.code') && !$('pin').value) { if (bioReady()) scan(); else $('pin').focus(); } return; }
+  if (canLock() && left && Date.now() - left >= Math.max(lock.delay(), away ? 120 : 0) * 1000) return showLock(); left = 0;
   if (!locked && !store.blocked && !Sh.isOpen()) { if (native && ui.tab === 'settings' && !document.body.classList.contains('typing')) render(); await reload().catch(() => {}); if (today() !== lastDay) { if (ui.view === lastCur) ui.view = F.cur(S()); lastDay = today(); render(); } await addDue(); }
 });
 
@@ -217,5 +222,5 @@ onChange(() => { autoBackup(backupText); if (ui.tab === 'settings') details(); r
 startPwa(() => { if (!locked) { chrome(); if (ui.tab === 'settings' && !Sh.isOpen() && !document.body.classList.contains('typing')) render(); } });
 (async () => {
   try { await init(); } catch (e) { store.blocked = store.blocked || (() => { try { return localStorage.getItem('iqd-money-dashboard-v1') || '{}'; } catch (x) { return '{}'; } })(); store.blockedWhy = 'The storage on this phone could not be read. Close other tabs of the dashboard and open it again.'; }
-  if (lock.isOn() && !store.blocked) showLock(); else await opened();
+  lock.upgrade(); guard(); if (lock.isOn() && !store.blocked) showLock(); else await opened();
 })();

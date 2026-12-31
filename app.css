@@ -151,3 +151,4 @@ input:disabled{opacity:.5}
 
 .biorow{margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}.biorow p{margin:4px 0 12px}
 #lock .bio{width:100%;margin-top:10px}
+body.locked #toast{display:none}
