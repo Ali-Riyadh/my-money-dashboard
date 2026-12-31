@@ -4,7 +4,7 @@
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans Arabic",sans-serif;-webkit-tap-highlight-color:transparent;overflow-wrap:anywhere}
 main{max-width:640px;margin:0 auto;padding:4px 16px calc(104px + env(safe-area-inset-bottom))}
-header{max-width:640px;margin:0 auto;padding:calc(10px + env(safe-area-inset-top)) 8px 4px 16px;display:flex;align-items:center;justify-content:space-between}
+header{max-width:640px;margin:0 auto;padding-block:calc(10px + env(safe-area-inset-top)) 4px;padding-inline:16px 8px;display:flex;align-items:center;justify-content:space-between}
 h1{font-size:18px;margin:0}h2{font-size:17px;margin:0}
 button,input,select{font:inherit;color:inherit}
 button{cursor:pointer;border:0;background:none;min-height:44px;border-radius:10px;padding:8px 14px}
@@ -25,7 +25,7 @@ svg{display:block}
 .hero .v{font-size:clamp(34px,12vw,52px);font-weight:750;letter-spacing:-.02em;line-height:1.1;font-variant-numeric:tabular-nums}
 .hero .v small{font-size:16px;font-weight:500;letter-spacing:0;color:var(--muted)}
 .meter{position:relative;height:16px;border-radius:5px;background:var(--line);display:flex;gap:2px;margin:16px 0 8px}
-.meter i{display:block;height:100%;background:var(--accent);border-radius:5px 0 0 5px}
+.meter i{display:block;height:100%;background:var(--accent);border-radius:0;border-start-start-radius:5px;border-end-start-radius:5px}
 .meter i.res{background:repeating-linear-gradient(135deg,var(--accent) 0 3px,transparent 3px 7px);border-radius:0}
 .meter i.over{background:var(--over);border-radius:5px}
 .meter u{position:absolute;top:-5px;bottom:-5px;width:2px;background:var(--text)}
@@ -35,9 +35,9 @@ svg{display:block}
 .row{display:flex;align-items:center;gap:12px;width:100%;text-align:start;padding:10px 0;border-radius:0;border-top:1px solid var(--line);min-height:52px}
 .row:first-of-type{border-top:0}
 .row>.g{flex:1;min-width:0}
-.nudge{display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:var(--soft);border-radius:14px;padding:10px 10px 10px 16px;margin-bottom:12px}
+.nudge{display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:var(--soft);border-radius:14px;padding-block:10px;padding-inline:16px 10px;margin-bottom:12px}
 .nudge>div{flex:1 1 180px}
-.track{height:8px;margin-top:6px}.track i{display:block;height:100%;background:var(--c1);border-radius:0 4px 4px 0;min-width:2px}
+.track{height:8px;margin-top:6px}.track i{display:block;height:100%;background:var(--c1);border-start-end-radius:4px;border-end-end-radius:4px;min-width:2px}
 .goal{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin-top:6px}.goal i{display:block;height:100%;background:var(--accent)}.goal i.over{background:var(--over)}
 nav{position:fixed;inset:auto 0 0;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:2}
 nav>div{max-width:640px;margin:0 auto;display:grid;grid-template-columns:1fr 1fr 72px 1fr 1fr;align-items:center}
@@ -66,7 +66,7 @@ dialog form{padding:12px 16px calc(16px + env(safe-area-inset-bottom))}
 .err{color:var(--bad);margin:8px 0 0;font-size:15px}
 .day{display:flex;justify-content:space-between;font-size:14px;color:var(--muted);margin:18px 0 6px;font-weight:600}
 .empty{padding:20px 0;color:var(--muted)}
-#toast{position:fixed;left:16px;right:16px;bottom:calc(88px + env(safe-area-inset-bottom));max-width:480px;margin:auto;background:var(--text);color:var(--bg);border-radius:12px;padding:6px 8px 6px 16px;display:flex;align-items:center;justify-content:space-between;min-height:52px;z-index:3}
+#toast{position:fixed;left:16px;right:16px;bottom:calc(88px + env(safe-area-inset-bottom));max-width:480px;margin:auto;background:var(--text);color:var(--bg);border-radius:12px;padding-block:6px;padding-inline:16px 8px;display:flex;align-items:center;justify-content:space-between;min-height:52px;z-index:3}
 #toast button{color:inherit;text-decoration:underline;font-weight:700}
 .banner{background:var(--soft);padding:6px 16px;display:flex;align-items:center;justify-content:center;gap:12px}
 @media(prefers-reduced-motion:no-preference){dialog[open]{animation:up .18s ease-out}@keyframes up{from{transform:translateY(40px)}}.notes button{transition:transform .1s}}
@@ -98,12 +98,12 @@ html{scrollbar-gutter:stable}
 .read{min-height:22px;font-size:14px;font-variant-numeric:tabular-nums;margin-top:2px}
 table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
 th{font-weight:600;color:var(--muted)}
-th,td{padding:8px 0 8px 8px;text-align:end;border-top:1px solid var(--line)}
-th:first-child,td:first-child{text-align:start;padding-left:0}
+th,td{padding-block:8px;padding-inline:8px 0;text-align:end;border-top:1px solid var(--line)}
+th:first-child,td:first-child{text-align:start;padding-inline-start:0}
 tr:first-child th{border-top:0}
 td,th[scope=col]{white-space:nowrap}
 .scroll{overflow-x:auto}
-@media(max-width:380px){table{font-size:13px}th,td{padding-left:6px}}
+@media(max-width:380px){table{font-size:13px}th,td{padding-inline-start:6px}}
 .tip{flex-wrap:wrap}.tip>span{flex:1 1 200px}.tip .txt{margin-inline-start:30px;padding:0;min-height:36px}
 summary{min-height:44px;display:flex;align-items:center;color:var(--accent);font-weight:600;cursor:pointer}
 .filters{display:flex;gap:8px;margin-top:8px}.filters>*{flex:1}
@@ -153,3 +153,15 @@ input:disabled{opacity:.5}
 #lock .bio{width:100%;margin-top:10px}
 body.locked #toast{display:none}
 .acts.two>button{flex:1 1 0}
+
+/* ---- Arabic, right to left. Charts keep time running left to right, like the numbers under them. ---- */
+.chart,.lab-row{direction:ltr}
+[dir=rtl] .month .icon svg{transform:scaleX(-1)}
+[dir=rtl] body{line-height:1.6;font-family:"Noto Sans Arabic","Segoe UI",system-ui,Roboto,sans-serif}
+[dir=rtl] .hero .v{letter-spacing:0;line-height:1.35}
+[dir=rtl] #lock input[type=password]{direction:ltr}
+[dir=rtl] main [dir=auto]:not(button){text-align:right}
+[dir=rtl] .row .split>[dir=auto]{flex:0 0 auto;max-width:62%}[dir=rtl] .row .split>.num{white-space:normal;text-align:end}
+[dir=rtl] .cal-b i{font-size:10px;white-space:nowrap;letter-spacing:-.02em}
+.dbox{position:relative}.dbox input{color:transparent}.dbox input::-webkit-datetime-edit{opacity:0}.dbox span{position:absolute;inset-block:1px;inset-inline:13px 36px;display:flex;align-items:center;pointer-events:none;white-space:nowrap;overflow:hidden;font-size:15px}
+.dbox input::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}.dbox span{inset-inline-end:13px}

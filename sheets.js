@@ -1,5 +1,6 @@
 // The panels that slide up for adding and editing. Each one checks its input, saves, then closes.
 import { $, esc, plain, fmt, withCur, unitName, val, typing, uid, today, shift, mName, mLong, dName, isDate, isMonth, plural } from './util.js';
+import { ar, tr } from './i18n.js';
 import { store, commit, replaceAll } from './store.js';
 import { V, save, convert, otherOf, setRate } from './currency.js';
 import { badge } from './charts.js';
@@ -17,7 +18,14 @@ export function hold() { if (held) return; held = true; want = dlg.open; if (dlg
 export function release() { held = false; if (want) { want = false; dlg.showModal(); } }
 export function open(title, body, submit) {
   dlg.innerHTML = `<form novalidate><div class="split" style="align-items:center"><h2 tabindex="-1" autofocus dir="auto">${title}</h2><button type="button" class="icon" data-act="close" aria-label="Close"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button></div>${body}</form>`;
+  dlg.querySelectorAll('input[type=date],input[type=month]').forEach(showDate);
   onSubmit = submit; busy = false; if (held) { want = true; return; } if (!dlg.open) dlg.showModal(); dlg.scrollTop = 0;
+}
+/* The phone writes dates in its own language. In Arabic the app writes them itself, on top of the box. */
+export function showDate(e) {
+  if (!ar || !/^(date|month)$/.test(e.type)) return;
+  if (!e.parentElement.classList.contains('dbox')) { const w = document.createElement('div'); w.className = 'dbox'; e.before(w); w.append(e, document.createElement('span')); }
+  const v = e.value; e.nextElementSibling.textContent = !v ? tr(e.type === 'date' ? 'Choose a date' : 'Choose a month') : e.type === 'month' ? mName(v) : `${+v.slice(8)} ${mName(v.slice(0, 7))}`;
 }
 export function fail(m, id) {
   let e = dlg.querySelector('.err');
@@ -39,8 +47,8 @@ export async function saveAs(change, message, undoable = true) { const inverse =
 const S = V; // amounts in the currency being shown; save() turns them back
 const actions = (yes, del, id) => `<div class="acts"><button class="pri">${yes}</button>${del ? `<button type="button" class="sec danger" data-act="${del}" data-v="${id}">Delete</button>` : ''}</div>`;
 const seg = (act, items, on) => `<div class="seg">${items.map(([k, l]) => `<button type="button" data-act="${act}" data-v="${k}" aria-pressed="${k === on}">${l}</button>`).join('')}</div>`;
-const options = (items, on) => items.map(([v, l]) => `<option value="${esc(v)}" ${v === on ? 'selected' : ''}>${esc(l)}</option>`).join('');
-const catOptions = on => options(S().cats.map(c => [c.id, c.name]), on);
+const options = (items, on, own) => items.map(([v, l]) => `<option ${own ? 'dir="auto"' : ''} value="${esc(v)}" ${v === on ? 'selected' : ''}>${esc(l)}</option>`).join('');
+const catOptions = on => options(S().cats.map(c => [c.id, c.name]), on, true);
 const textInput = (id, v, max = 120) => `<input id="${id}" dir="auto" maxlength="${Math.max(max, v.length)}" autocomplete="off" enterkeyhint="done" value="${esc(v)}">`;
 const need = (id, what) => { const v = val(id); if (!v) { fail(what || 'Enter an amount above zero.', id); return 0; } return v; };
 const needRate = () => { const v = need('rRate', 'Enter how many dinars $100 is.'); if (v && (v < 10000 || v > 1e8)) { fail('Type the dinars for $100, not for $1. It is usually a number with six digits.', 'rRate'); return 0; } return v; };
@@ -53,7 +61,7 @@ const rateBox = v => `<label for="rRate">How many dinars is $100?</label>${money
 /* Switches the entry between dinar and dollar and shows what it will be stored as */
 export function entryCur(u) { sheet.u = u; const a = $('tAmt'); a.dataset.u = u; a.inputMode = u === 'USD' ? 'decimal' : 'numeric'; a.value = typing(a.value, u); $('tNotes').innerHTML = noteButtons(u); $('tRate').innerHTML = u !== store.S.base && !store.S.rate ? rateBox(0) : ''; entryNote(); }
 export function entryNote() { const b = store.S.base, r = store.S.rate || ($('rRate') ? val('rRate') : 0), v = val('tAmt'); $('tConv').textContent = sheet.u === b || !r ? '' : `${v ? `= ${withCur(convert(v, sheet.u, b, r), b)} at ` : 'Rate: '}${plain(r, 'IQD')} for $100`; }
-const chips = on => S().cats.map(c => `<button type="button" data-act="chip" data-v="${c.id}" aria-pressed="${c.id === on}">${esc(c.name)}</button>`).join('');
+const chips = on => S().cats.map(c => `<button type="button" dir="auto" data-act="chip" data-v="${c.id}" aria-pressed="${c.id === on}">${esc(c.name)}</button>`).join('');
 export function noteTyped(text) { if (sheet.touched) return; sheet.cat = guessCategory(text, S().cats) || ''; $('chips').innerHTML = chips(sheet.cat); }
 export function txSheet(t) {
   const fresh = !t; t = t || { type: 'exp', amount: 0, note: '', date: ui.view === F.cur(S()) ? today() : F.startOf(S(), ui.view), cat: '' };
@@ -136,7 +144,7 @@ export const paySheet = (b, ym) => open(`Pay ${esc(b.name)}`, `<label for="pAmt"
 
 /* ---------- salary: adds the money and, unless told otherwise, starts a fresh budget at that moment ---------- */
 const salaries = ym => F.month(S(), ym).tx.filter(t => t.salary).sort((a, b) => a.id - b.id);
-const lastDay = ym => `${F.endOf(S(), ym) === F.startOf(S(), ym) ? '' : 'until '}${dName(F.endOf(S(), ym)).replace(/^\w+,? /, '')}`;
+const lastDay = ym => `${F.endOf(S(), ym) === F.startOf(S(), ym) ? '' : 'until '}${dName(F.endOf(S(), ym)).replace(/^\D+(?=\d)/, '')}`;
 const startNote = ym => { const c = F.cur(S()), old = ym === c ? shift(c, -1) : c, m = F.month(S(), c), b = F.budgetFor(S(), ym); return `Spending goes back to 0${b ? ` and ${mLong(ym)}'s ${fmt(b)} starts now, to last ${lastDay(ym)}` : ''}.${m.exp ? ` The ${fmt(m.exp)} already spent stays saved in ${mLong(old)}.` : ''}`; };
 async function startCycle(ym, put, message, after) {
   const id = uid(), rows = put(id), skip = new Set(rows.map(t => t.id)), old = F.cur(S());
@@ -182,7 +190,7 @@ export function goalSheet(g) {
   });
 }
 export function moveSheet(g) {
-  open(esc(g.name), `<p class="muted" style="margin:0 0 10px">${fmt(g.saved)} set aside so far.</p>${seg('dir', [['1', 'Set aside'], ['-1', 'Take out']], '1')}<label for="mAmt">Amount (${unitName()})</label>${money('mAmt', 0, 'amt')}${actions('Move money')}`, async () => {
+  open(`<bdi>${esc(g.name)}</bdi>`, `<p class="muted" style="margin:0 0 10px">${fmt(g.saved)} set aside so far.</p>${seg('dir', [['1', 'Set aside'], ['-1', 'Take out']], '1')}<label for="mAmt">Amount (${unitName()})</label>${money('mAmt', 0, 'amt')}${actions('Move money')}`, async () => {
     const a = need('mAmt'), free = F.available(S()); if (!a) return;
     if (sheet.dir < 0 && a > g.saved) return fail(`Only ${withCur(g.saved)} is set aside here.`, 'mAmt');
     if (sheet.dir > 0 && a > free) return fail(`Only ${withCur(Math.max(0, free))} of your balance is free.`, 'mAmt');

@@ -11,8 +11,9 @@ export const native = A ? {
   saveFile: (name, type, text) => new Promise(done => { trip.at = Date.now(); waiting[++n] = done; A.saveFile(n, name, type, text); }),
   // Fingerprint or face. bio: 'ok', 'none' (nothing saved on the phone yet) or 'no'. askBio: 'ok', 'cancel' (the person), 'gone' (the phone closed it) or 'wait' (too many tries)
   bio: () => A.bioState ? A.bioState() : 'no',
-  askBio: title => new Promise(done => { waiting[++n] = done; A.askBio(n, title); }),
+  askBio: (title, no) => new Promise(done => { waiting[++n] = done; A.askBio(n, title, no); }),
   hidePreview: on => A.hidePreview && A.hidePreview(on), // no picture of the app in the recent-apps view
+  lang: l => A.setLang && A.setLang(l), // the phone's own calendar window follows the app's language
   leave: () => A.leave(),
   bars: dark => A.setBars(dark)
 } : null;

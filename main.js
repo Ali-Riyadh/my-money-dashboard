@@ -9,14 +9,17 @@ import { backupText, backupName, readBackup, csvText, giveFile } from './backup.
 import * as lock from './lock.js';
 import { pwa, start as startPwa, install, applyUpdate } from './pwa.js';
 import { probe, pickSegment } from './charts.js';
-import { V, save, otherOf } from './currency.js';
+import { V, save, otherOf, named } from './currency.js';
 import { sample } from './sample.js';
+import { setLang, tr } from './i18n.js';
 import { native, trip } from './native.js';
 
 const S = V, raw = () => store.S, by = (k, v) => S()[k].find(x => String(x.id) === String(v)), main = $('main'); let locked = false, lastDay = today(), lastCur = '';
 
 /* ---------- drawing ---------- */
+let told = '';
 function look() {
+  setLang(raw().lang); if (native && raw().lang !== told) native.lang(told = raw().lang);
   const dark = S().theme === 'dark' || S().theme === 'auto' && matchMedia('(prefers-color-scheme:dark)').matches;
   document.documentElement.dataset.theme = dark ? 'dark' : 'light'; document.querySelector('meta[name=theme-color]').content = dark ? '#0f1517' : '#eef2f3';
   if (native) native.bars(dark);
@@ -24,7 +27,7 @@ function look() {
 function render() {
   if (locked) return;
   if (store.blocked) return blockedScreen();
-  setHidden(S().hide); setUnit(S().view); look(); lastCur = F.cur(S());
+  look(); setHidden(S().hide); setUnit(S().view); lastCur = F.cur(S());
   main.innerHTML = screens[ui.tab](S());
   document.querySelectorAll('nav [data-v],#gear').forEach(b => b.dataset.v === ui.tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   $('eye').setAttribute('aria-label', S().hide ? 'Show amounts' : 'Hide amounts');
@@ -62,7 +65,7 @@ const swapped = m => prev => { go('home'); toast(m, () => replaceAll(prev, 'Befo
 /* ---------- what each button does ---------- */
 const A = {
   tab: v => go(v), month(v) { ui.view = shift(ui.view, +v); ui.shown = 100; render(); }, year(v) { ui.year += +v; render(); }, range(v) { ui.range = v; render(); },
-  hide: () => commit({ main: { hide: !S().hide } }), theme: v => commit({ main: { theme: v } }),
+  hide: () => commit({ main: { hide: !S().hide } }), theme: v => commit({ main: { theme: v } }), lang: v => commit({ main: { lang: v } }),
   add: () => Sh.txSheet(), edit: v => Sh.txSheet(by('tx', v)), close: Sh.close, more() { ui.shown += 100; $('list').innerHTML = txList(S()); },
   cat: v => showOnly({ cat: v }), catall: v => showOnly(ui.range === 'year' ? { cat: v, yr: String(ui.year) } : { cat: v, yr: 'all' }),
   filters: () => Sh.filterSheet(n => { ui.filter = n; ui.shown = 100; render(); }), nofilter() { ui.filter = { ...F.NO_FILTER, q: ui.filter.q }; render(); }, ftype(v, b) { Sh.sheet.ftype = v; press(b); },
@@ -90,7 +93,7 @@ const A = {
   older: async () => { const put = store.older; await saveAs({ put }, `${plural(put.length, 'entry', 'entries')} added`); store.older = null; render(); }, olderno() { store.older = null; render(); },
   snooze: () => commit({ main: { snooze: today() } }), notice(v) { store.notices.splice(+v, 1); chrome(); },
   async export() { if (await giveFile(backupName(), 'application/json', backupText({ ...raw(), lastBackup: today() }))) { await commit({ main: { lastBackup: today() } }); toast('Backup file created'); } },
-  async csv() { if (await giveFile(`purselight-${today()}.csv`, 'text/csv', csvText(raw()))) toast('CSV file created'); },
+  async csv() { if (await giveFile(`purselight-${today()}.csv`, 'text/csv', csvText(named(raw())))) toast('CSV file created'); },
   import() { trip.at = Date.now(); $('file').click(); },
   erase: () => Sh.ask('Erase everything?', `This removes all ${plural(S().tx.length, 'entry', 'entries')}, bills, goals and settings from the app. A restore point stays on this phone, but save a backup file first to be sure.`, 'Erase everything', async () => { const prev = await replaceAll(blank(), 'Before erasing everything'); swapped('Everything erased')(prev); }),
   async snapnow() { await snapshot('Made by you'); await details(); toast('Restore point made'); },
@@ -103,17 +106,17 @@ const A = {
   },
   snapfile: () => giveFile(`purselight-restore-point-${today()}.json`, 'application/json', ui.raw), saveraw: () => giveFile(`purselight-original-${today()}.json`, 'application/json', store.blocked),
   async persist() { const ok = await askPersist(); render(); toast(ok ? 'Protected from automatic cleanup' : 'The browser said no for now. Installing the app usually helps.'); },
-  demo() { startDemo(sample()); go('home'); }, async undemo() { await stopDemo(); $('toast').hidden = true; go('home'); },
+  demo() { startDemo(sample(raw().lang)); go('home'); }, async undemo() { await stopDemo(); $('toast').hidden = true; go('home'); },
   install, update: applyUpdate,
   pinon: () => Sh.open('Set a PIN', `<label for="n1">New PIN, 6 to 10 digits</label><input id="n1" type="password" inputmode="numeric" autocomplete="off" maxlength="10"><label for="n2">Type it again</label><input id="n2" type="password" inputmode="numeric" autocomplete="off" maxlength="10"><div class="acts"><button class="pri">Set PIN</button></div>`, async () => {
     const p = latin($('n1').value); if (!/^\d{6,10}$/.test(p)) return Sh.fail('Use 6 to 10 digits.', 'n1'); if (/^(\d)\1+$/.test(p) || '01234567890'.includes(p) || '09876543210'.includes(p)) return Sh.fail('That PIN is too easy to guess.', 'n1'); if (p !== latin($('n2').value)) return Sh.fail('The two PINs are different.', 'n2');
-    const code = await lock.turnOn(p, 0); guard();
-    Sh.open('Write down this code', `<p style="margin:0">If you forget the PIN, only this code opens the app. It is shown once. Keep it off this phone.</p><div class="code-show">${code}</div><div class="acts"><button class="pri">I wrote it down</button></div>`, () => { Sh.close(); render(); toast('PIN lock is on'); });
+    const code = await lock.turnOn(p, 0, raw().lang === 'ar'); guard();
+    Sh.open('Write down this code', `<p style="margin:0">If you forget the PIN, only this code opens the app. It is shown once. Keep it off this phone.</p><div class="code-show" dir="ltr">${code}</div><div class="acts"><button class="pri">I wrote it down</button></div>`, () => { Sh.close(); render(); toast('PIN lock is on'); });
   }),
   pinoff: () => Sh.open('Turn off the PIN', `<label for="n1">Current PIN</label><input id="n1" type="password" inputmode="numeric" autocomplete="off" maxlength="10"><div class="acts"><button class="pri">Turn off PIN</button></div>`, async () => { if (!await lock.check(latin($('n1').value))) return Sh.fail(wrong(), 'n1'); lock.turnOff(); guard(); Sh.close(); render(); toast('PIN lock is off'); }),
   bioon: () => Sh.open('Fingerprint or face', `<p class="small muted" style="margin:0">Every fingerprint or face saved on this phone will open Purselight. Face unlock can be easier to fool than a fingerprint. Your PIN keeps working.</p><label for="n1">Current PIN</label><input id="n1" type="password" inputmode="numeric" autocomplete="off" maxlength="10"><div class="acts"><button class="pri">Continue</button></div>`, async () => {
     if (!await lock.check(latin($('n1').value))) return Sh.fail(wrong(), 'n1');
-    trip.at = Date.now(); const r = await native.askBio('Turn on for Purselight'); if (r === 'ok') lock.setBio(true); if (locked) return r === 'ok' && Sh.close();
+    trip.at = Date.now(); const r = await native.askBio(tr('Turn on for Purselight'), tr('Cancel')); if (r === 'ok') lock.setBio(true); if (locked) return r === 'ok' && Sh.close();
     if (r !== 'ok') return Sh.isOpen() && Sh.fail(r === 'wait' ? 'Too many tries. Wait a little and try again.' : 'Not confirmed, so it is still off. Try again.');
     Sh.close(); render(); toast('Fingerprint or face is on');
   }),
@@ -138,7 +141,7 @@ let left = 0, away = false, scanning = false, again = false, refused = 0, gone =
 window.appStopped = () => { gone = true; refused = 0; }; // the Android app was really left, not only covered by the scan window
 async function scan() {
   if (scanning || !bioReady()) return; scanning = true; again = gone = false;
-  const r = await native.askBio('Open Purselight'); scanning = false;
+  const r = await native.askBio(tr('Open Purselight'), tr('Use PIN')); scanning = false;
   if (!locked) return; if (r === 'ok') return enter();
   if (r === 'gone' || gone) { if (again) scan(); return; }
   refused = Date.now(); if (r === 'wait') { const e = $('lock').querySelector('.err'); e.hidden = false; e.textContent = 'Too many tries. Use the PIN.'; }
@@ -172,7 +175,7 @@ async function saveSetup() {
 }
 const keep = b => Sh.keepPastBudgets(b);
 document.addEventListener('input', e => {
-  const t = e.target;
+  const t = e.target; Sh.showDate(t);
   if (t.classList.contains('money')) { const u = t.dataset.u, tail = latin(t.value.slice(t.selectionStart)).replace(/[^\d.]/g, '').length; t.value = typing(t.value, u); let p = t.value.length, n = tail; while (n && p > 0) { p--; if (/[\d.]/.test(t.value[p])) n--; } t.setSelectionRange(p, p);
     if (t.id === 'tAmt' || (t.id === 'rRate' && $('tConv'))) Sh.entryNote(); if (t.id === 'yAmt') Sh.salaryNote(); }
   else if (t.id === 'tNote') Sh.noteTyped(t.value);

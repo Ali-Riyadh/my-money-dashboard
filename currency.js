@@ -2,6 +2,7 @@
 // rate the user typed. Switching the view never rewrites stored records.
 import { store, commit } from './store.js';
 import { today } from './util.js';
+import { ar, CATS_AR } from './i18n.js';
 export const CURS = { IQD: 'Iraqi dinar', USD: 'US dollar' };
 export const otherOf = c => c === 'IQD' ? 'USD' : 'IQD';
 /* rate = dinars for 100 dollars, the way it is quoted in Iraq */
@@ -11,16 +12,22 @@ const alike = (a, b, cur) => { const p = cur === 'USD' ? 100 : 1; return Math.ro
 
 const LISTS = { tx: ['amount'], bills: ['amount'], rules: ['amount'], goals: ['target', 'saved'], cats: ['limit'] }, SINGLE = ['start', 'salary', 'budget', 'saveTarget'];
 const cache = new WeakMap();
+/* In Arabic, the names the app itself gave (first categories, the word Salary) are shown in Arabic. The stored names stay as they are. */
+export const named = S => !ar ? S : { ...S, cats: S.cats.map(c => CATS_AR[c.id] && CATS_AR[c.id][0] === c.name ? { ...c, name: CATS_AR[c.id][1] } : c), tx: S.tx.map(t => t.salary && t.note === 'Salary' ? { ...t, note: 'الراتب' } : t) };
 /* The data as the screens see it: every amount in the currency being shown */
 export function shown(S) {
-  if (S.view === S.base || !S.rate) return S.view === S.base ? S : { ...S, view: S.base };
-  let p = cache.get(S);
+  const same = S.view === S.base || !S.rate; if (same && !ar) return S.view === S.base ? S : { ...S, view: S.base };
+  let c = cache.get(S); if (!c) cache.set(S, c = {}); let p = c[ar];
   if (!p) {
-    const f = v => convert(v, S.base, S.view, S.rate); p = { ...S };
-    for (const k in LISTS) p[k] = S[k].map(r => { const x = { ...r }; for (const m of LISTS[k]) x[m] = f(r[m]); return x; });
-    for (const k of SINGLE) p[k] = f(S[k]);
-    p.budgets = Object.fromEntries(Object.entries(S.budgets).map(([k, v]) => [k, f(v)]));
-    cache.set(S, p);
+    p = { ...S };
+    if (same) p.view = S.base;
+    else {
+      const f = v => convert(v, S.base, S.view, S.rate);
+      for (const k in LISTS) p[k] = S[k].map(r => { const x = { ...r }; for (const m of LISTS[k]) x[m] = f(r[m]); return x; });
+      for (const k of SINGLE) p[k] = f(S[k]);
+      p.budgets = Object.fromEntries(Object.entries(S.budgets).map(([k, v]) => [k, f(v)]));
+    }
+    c[ar] = p = named(p);
   }
   return p;
 }
@@ -32,6 +39,7 @@ export function toStored(change) {
   const S = store.S, P = V(), cur = P.view, rate = (change.main && change.main.rate) || S.rate, back = v => tidy(convert(v, cur, S.base, rate), S.base);
   const record = (list, r) => {
     const { entry, ...x } = r, raw = S[list].find(o => o.id === r.id), was = P[list].find(o => o.id === r.id);
+    for (const m of ['name', 'note']) if (raw && was && x[m] === was[m]) x[m] = raw[m]; // a name shown in Arabic is not stored in Arabic
     if (entry) {
       const o = raw && raw.orig, same = raw && (o ? o.cur === entry.cur && alike(o.amount, entry.amount, entry.cur) : entry.cur === S.base && alike(raw.amount, entry.amount, S.base));
       delete x.orig;

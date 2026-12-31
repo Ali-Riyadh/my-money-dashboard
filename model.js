@@ -23,7 +23,7 @@ export function guessCategory(note, cats) {
 export const blank = () => ({
   v: VERSION, rev: 0, start: 0, salary: 0, budget: 0, budgets: {}, cycles: {}, saveTarget: 0, tx: [],
   cats: CATS.map(([id, name]) => ({ id, name, limit: 0 })), bills: [], goals: [], rules: [], unread: [],
-  base: 'IQD', view: 'IQD', rate: 0, rateAt: '', hide: false, theme: 'auto', lastBackup: '', snooze: ''
+  base: 'IQD', view: 'IQD', rate: 0, rateAt: '', hide: false, theme: 'auto', lang: 'en', lastBackup: '', snooze: ''
 });
 export const mainOf = ({ tx, ...main }) => main;
 
@@ -76,7 +76,7 @@ export function upgrade(old) {
   });
   s.unread = unread;
   s.rev = Math.max(0, Math.round(Number(src.rev)) || 0);
-  s.hide = !!src.hide; s.theme = ['light', 'dark'].includes(src.theme) ? src.theme : 'auto';
+  s.hide = !!src.hide; s.theme = ['light', 'dark'].includes(src.theme) ? src.theme : 'auto'; s.lang = src.lang === 'ar' ? 'ar' : 'en';
   s.lastBackup = isDate(src.lastBackup) ? src.lastBackup : ''; s.snooze = isDate(src.snooze) ? src.snooze : '';
   s.base = src.base === 'USD' ? 'USD' : 'IQD'; s.rate = pos(src.rate); s.rateAt = isDate(src.rateAt) ? src.rateAt : '';
   s.view = s.rate && ['IQD', 'USD'].includes(src.view) ? src.view : s.base;

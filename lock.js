@@ -12,9 +12,10 @@ async function hash(text, salt, rounds) {
   const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(text), 'PBKDF2', false, ['deriveBits']);
   return hex(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: new TextEncoder().encode(salt), iterations: rounds }, key, 256));
 }
-export async function turnOn(pin, after) {
+export async function turnOn(pin, after, digits) {
   const salt = hex(crypto.getRandomValues(new Uint8Array(16))), A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  const code = [...crypto.getRandomValues(new Uint8Array(12))].map(x => A[x % 32]).join('');
+  // Letters and digits, or for Arabic a longer code of digits only
+  const code = digits ? [...crypto.getRandomValues(new Uint32Array(16))].map(x => x % 10).join('') : [...crypto.getRandomValues(new Uint8Array(12))].map(x => A[x % 32]).join('');
   set({ v: 2, salt, rounds: ROUNDS, pin: await hash(pin, salt, ROUNDS), code: await hash(code, salt, ROUNDS), after, fails: 0, until: 0 });
   return code.match(/.{4}/g).join('-');
 }
