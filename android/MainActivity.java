@@ -31,6 +31,14 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import java.util.Locale;
+import android.app.NotificationManager;
+import android.content.ComponentName;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.provider.Settings;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
 import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -137,7 +145,8 @@ public class MainActivity extends Activity {
     return f;
   }
   @Override protected void attachBaseContext(Context c) { super.attachBaseContext(c.createConfigurationContext(speak(c, c.getResources().getConfiguration()))); }
-  @Override protected void onStop() { super.onStop(); web.evaluateJavascript("window.appStopped && appStopped()", null); }
+  @Override protected void onStart() { super.onStart(); Alerts.changed = () -> runOnUiThread(() -> web.evaluateJavascript("window.alertsChanged && alertsChanged()", null)); }
+  @Override protected void onStop() { super.onStop(); Alerts.changed = null; web.evaluateJavascript("window.appStopped && appStopped()", null); }
   // The recent-apps view keeps drawing the app while another screen is in charge. Side by side with another app it stays readable.
   @Override public void onTopResumedActivityChanged(boolean top) { super.onTopResumedActivityChanged(top); cover.setVisibility(!top && hide && !isInMultiWindowMode() ? View.VISIBLE : View.GONE); }
   @Override protected void onDestroy() { web.destroy(); super.onDestroy(); }
@@ -254,6 +263,33 @@ public class MainActivity extends Activity {
         getResources().updateConfiguration(speak(MainActivity.this, phone), getResources().getDisplayMetrics());
       });
     }
+    /* Bank alerts, see Alerts.java */
+    @JavascriptInterface public String alertInfo() throws JSONException {
+      boolean ok = getSystemService(NotificationManager.class).isNotificationListenerAccessGranted(new ComponentName(MainActivity.this, Alerts.class));
+      return new JSONObject().put("allowed", ok).put("apps", Alerts.apps(MainActivity.this)).toString();
+    }
+    /** Apps with an icon on the phone, to choose the bank from. Only names, and only while choosing. */
+    @JavascriptInterface public String appList() throws JSONException {
+      JSONArray out = new JSONArray();
+      java.util.Set<String> seen = new java.util.HashSet<>();
+      PackageManager pm = getPackageManager();
+      for (ResolveInfo i : pm.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0))
+        if (!i.activityInfo.packageName.equals(getPackageName()) && seen.add(i.activityInfo.packageName)) out.put(new JSONObject().put("p", i.activityInfo.packageName).put("l", String.valueOf(i.loadLabel(pm))));
+      return out.toString();
+    }
+    @JavascriptInterface public void setAlertApps(String list) throws JSONException { getSharedPreferences("app", MODE_PRIVATE).edit().putString("banks", new JSONArray(list).toString()).apply(); }
+    @JavascriptInterface public String alerts() { return Alerts.read(MainActivity.this).toString(); }
+    @JavascriptInterface public void dropAlerts(String ids) throws JSONException { Alerts.drop(MainActivity.this, ids); }
+    @JavascriptInterface public void returnAlerts(String list) throws JSONException { Alerts.putBack(MainActivity.this, list); }
+    @JavascriptInterface public void askAlerts() {
+      runOnUiThread(() -> {
+        try {
+          if (Build.VERSION.SDK_INT < 30) throw new RuntimeException();
+          startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS).putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, new ComponentName(MainActivity.this, Alerts.class).flattenToString()));
+        } catch (RuntimeException e) { try { startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)); } catch (RuntimeException none) { /* this phone has no such screen */ } }
+      });
+    }
+    @JavascriptInterface public void appInfo() { runOnUiThread(() -> { try { startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))); } catch (RuntimeException e) { /* no such screen */ } }); }
     @JavascriptInterface public void leave() { runOnUiThread(() -> moveTaskToBack(true)); }
     @JavascriptInterface public void setBars(boolean dark) {
       runOnUiThread(() -> {

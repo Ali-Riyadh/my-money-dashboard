@@ -16,6 +16,27 @@ const click = async s => { await js(`document.querySelector(${JSON.stringify(s)}
 const stop = async () => { try { ws.close(); } catch (e) {} sh(`am force-stop ${PKG}`); await sleep(1000); }, top = () => sh('dumpsys activity activities | grep -E "topResumedActivity|ResumedActivity"');
 const load = async o => { await js(`(()=>{const d=new DataTransfer();d.items.add(new File([${JSON.stringify(JSON.stringify(o))}],'b.json'));const f=document.getElementById('file');f.files=d.files;f.dispatchEvent(new Event('change'))})()`); await sleep(1200); };
 const autoFile = () => { const f = sh(`ls -tr "${AUTO}"`).trim().split('\n').filter(x => x.includes('auto')); try { return { n: f.length, d: JSON.parse(sh(`cat "${AUTO}/${f.at(-1)}"`)) }; } catch (e) { return { n: f.length, d: { tx: [] }, e: String(e) }; } };
+// Debts, several at once, and bank alerts with real notifications
+async function extras() {
+  const put = (i, v) => js(`(()=>{const e=document.getElementById('${i}');e.value='${v}';e.dispatchEvent(new Event('input',{bubbles:true}))})()`), dlg = () => js("document.getElementById('dlg').innerText"), n = () => js("JSON.parse(localStorage.getItem('iqd-money-dashboard-v1')).tx.length"), state = () => js("JSON.parse(localStorage.getItem('iqd-money-dashboard-v1'))");
+  const post = (tag, title, body) => sh(`cmd notification post -S bigtext -t '${title}' ${tag} '${body}'`);
+  await tab('plan'); await click('[data-act=debt]'); await put('tAmt', '40000'); await put('dWho', 'Ahmed'); await click('dialog .pri'); await sleep(900); ok((await text()).includes('Owes you') && (await state()).debts.length === 1, 'debt added'); shot('8-debts');
+  await click('[data-act=person]'); await click('[data-act=dgot]'); await click('[data-act=dall]'); await click('dialog .pri'); await sleep(900); ok((await text()).includes('Settled'), 'debt paid back'); shot('8-person');
+  sh('input keyevent 4'); await sleep(900); ok((await text()).includes('Debts') && top().includes(PKG), 'back goes to the list');
+  const before = await n(); await click('[data-act=add]'); await click('[data-act=quick]'); await put('kText', 'فطور 5 آلاف، taxi 6,000'); await click('dialog .pri'); await sleep(500); shot('8-check'); await click('dialog .pri'); await sleep(900); ok(await n() === before + 2, 'two entries from one sentence');
+  // bank alerts: off, then allowed, then only from the chosen app
+  const me = `${PKG}/${PKG}.Alerts`, waiting = async () => JSON.parse(await js('AndroidApp.alerts()')).length;
+  ok(!JSON.parse(await js('AndroidApp.alertInfo()')).allowed, 'bank alerts are off at first'); post('a0', 'Bank', '1,000 IQD paid at Before'); await sleep(1500); ok(await waiting() === 0, 'nothing is read without permission');
+  await tab('settings'); await click('[data-act=bankon]'); await sleep(500); shot('8-ask'); await click('dialog .pri'); await sleep(3000); ok(!top().includes(PKG), 'the phone settings open'); shot('8-phone-settings');
+  sh(`cmd notification allow_listener ${me}`); await sleep(1500); sh(`am start -n ${PKG}/.MainActivity`); await sleep(3000); ok((await dlg()).includes('Choose your bank apps'), 'comes back to choosing apps'); shot('8-apps'); ok(JSON.parse(await js('AndroidApp.appList()')).length > 3, 'apps are listed');
+  post('a1', 'Bank', '2,000 IQD paid at Early'); await sleep(1500); ok(await waiting() === 0, 'nothing is read before an app is chosen'); await js("document.querySelector('[data-act=close]').click()");
+  await js("AndroidApp.setAlertApps(JSON.stringify([{p:'com.android.shell',l:'Test Bank'}]))"); post('a2', 'Test Bank', '25,000 IQD paid at Carrefour'); post('a3', 'Test Bank', 'Your code is 482915 for 9,000 IQD'); post('a4', 'Hello', 'See you at 5'); post('a5', 'مصرف', 'تم خصم 15,000 دينار من حسابك لدى مطعم السلطان'); await sleep(2500);
+  ok(await waiting() === 2, `two payments kept, code and chat ignored (${await waiting()})`); await tab('home'); ok((await text()).includes('2 bank alerts to check'), 'Home says so');
+  await stop(); post('a6', 'Test Bank', 'You paid 7,000 IQD at Zara'); await sleep(2500); await start(); await tab('home'); ok((await text()).includes('3 bank alerts to check'), 'caught while the app was closed');
+  const m = await n(); await click('[data-act=alerts]'); await sleep(500); shot('8-bank'); const d = await dlg(); ok(d.includes('مطعم السلطان') && (await js("document.getElementById('kNote0').value")) === 'Carrefour', 'read correctly'); await js("document.querySelectorAll('dialog select').forEach(e=>{if(!e.value)e.value='other'})"); await click('dialog .pri'); await sleep(1000); ok(await n() === m + 3 && await waiting() === 0, 'three saved after approval, list empty');
+  await tab('settings'); shot('8-settings'); await click('[data-act=bankoff]'); await sleep(500); post('a7', 'Test Bank', '3,000 IQD paid at Late'); await sleep(2000); ok(await waiting() === 0, 'off again: nothing is read'); sh(`cmd notification disallow_listener ${me}`);
+  ok(!/INTERNET/.test(sh(`dumpsys package ${PKG}`)), 'still no internet permission');
+}
 // Fingerprint: saves one on the test phone the way a person would, then opens the app with it
 const ui = () => { sh('uiautomator dump /sdcard/u.xml'); return sh('cat /sdcard/u.xml'); }, finger = n => adb('emu', 'finger', 'touch', String(n));
 const press = (x, re) => { for (const m of x.matchAll(/<node [^>]*>/g)) { const t = (m[0].match(/ text="([^"]*)"/) || [])[1], b = m[0].match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/); if (t && re.test(t.trim()) && b) { sh(`input tap ${(+b[1] + +b[3]) / 2} ${(+b[2] + +b[4]) / 2}`); return t; } } return ''; };
@@ -66,7 +87,7 @@ try {
   sh('settings put global hide_error_dialogs 1'); sh('logcat -G 16M'); // the test phone's own "not responding" popups would swallow taps; freezes of this app are checked at the end
   await sleep(150000); // a new emulator restarts Google services in its first minutes, which closes apps that use them
   adb('install', `${OUT}/previous-debug.apk`); await start(); await load(data); await click('dialog .pri'); await sleep(2500); ok((await text()).includes(BAL) && (await js("document.querySelector('h1').innerText")) === 'Purselight', 'previous version has data'); await stop();
-  adb('install', '-r', `${OUT}/app-debug.apk`); await start(); ok((await js("document.querySelector('h1').innerText")) === 'Purselight' && (await text()).includes(BAL), 'updating over it keeps the data'); ok(/versionCode=7 .*targetSdk=36/.test(sh(`dumpsys package ${PKG}`)), 'version 4.3.0 for Android 16'); await stop(); adb('uninstall', PKG);
+  adb('install', '-r', `${OUT}/app-debug.apk`); await start(); ok((await js("document.querySelector('h1').innerText")) === 'Purselight' && (await text()).includes(BAL), 'updating over it keeps the data'); ok(/versionCode=8 .*targetSdk=36/.test(sh(`dumpsys package ${PKG}`)), 'version 4.4.0 for Android 16'); await stop(); adb('uninstall', PKG);
   had = autoFile().n; adb('install', '-r', `${OUT}/app-debug.apk`);
   ok(!/INTERNET/.test(sh(`dumpsys package ${PKG}`)), 'no internet permission');
   await start(); ok((await text()).includes('Start with what you have'), 'opens empty'); ok((await js("document.getElementById('status').innerText")).includes('Saved on this phone'), 'database works'); shot('1-first');
@@ -98,6 +119,7 @@ try {
   await stop(); adb('uninstall', PKG); a = autoFile(); ok(a.d.tx.length === 3, 'backup file stays after uninstalling'); adb('install', `${OUT}/app-debug.apk`); await start(); await load(a.d); await click('dialog .pri'); await sleep(2500); ok((await text()).includes(B2), 'new install restored from that file');
   a = autoFile(); ok(a.d.tx.length === 3 && a.n === had + 2, 'new install makes its own backup and leaves the old one');
   adb('reboot'); await sleep(20000); adb('wait-for-device'); for (let i = 0; i < 60 && sh('getprop sys.boot_completed').trim() !== '1'; i++) await sleep(3000); await sleep(15000); await start(); ok((await text()).includes(B2), 'data there after restarting the phone');
+  await extras();
   await fingerprint(B2);
   await stop(); adb('uninstall', PKG); adb('install', `${OUT}/app-release-test.apk`); sh('logcat -c'); adb('shell', `am start -W -n ${PKG}/.MainActivity`); await sleep(9000); shot('7-release'); ok(top().includes(PKG) && !/FATAL EXCEPTION/.test(adb('logcat', '-d')), 'release version starts'); ok(!/DEBUGGABLE/.test(sh(`dumpsys package ${PKG}`)), 'release version has debugging off');
   adb('uninstall', PKG); adb('install', `${OUT}/app-bundle-test.apk`); sh('logcat -c'); adb('shell', `am start -W -n ${PKG}/.MainActivity`); await sleep(9000); shot('8-from-bundle'); ok(top().includes(PKG) && !/FATAL EXCEPTION/.test(adb('logcat', '-d')), 'Google Play file installs and starts');

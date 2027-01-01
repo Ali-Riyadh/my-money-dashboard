@@ -19,7 +19,7 @@ cat > "$W/res/xml/no_transfer.xml" <<X
 <data-extraction-rules><cloud-backup><exclude domain="root"/><exclude domain="file"/><exclude domain="database"/><exclude domain="sharedpref"/></cloud-backup><device-transfer><exclude domain="root"/><exclude domain="file"/><exclude domain="database"/><exclude domain="sharedpref"/></device-transfer></data-extraction-rules>
 X
 "$TOOLS/aapt2" compile --dir "$W/res" -o "$W/res.zip"
-javac -nowarn --release 8 -cp "$JAR" -d "$W/classes" MainActivity.java
+javac -nowarn --release 8 -cp "$JAR" -d "$W/classes" MainActivity.java Alerts.java
 "$TOOLS/d8" --release --min-api 29 --lib "$JAR" --output "$W/dex" $(find "$W/classes" -name '*.class')
 make() { # name, extra aapt2 options
   "$TOOLS/aapt2" link -I "$JAR" --manifest AndroidManifest.xml -A "$W/assets" ${2:-} -o "$W/$1.raw.apk" "$W/res.zip"
