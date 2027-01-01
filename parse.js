@@ -110,5 +110,5 @@ export function alertEntry(a, S) {
   if (!hit) return null;
   let note = ''; PLACE.lastIndex = 0; for (let m; (m = PLACE.exec(text)); PLACE.lastIndex = m.index + 2) { const p = m[1].replace(STOP, '').trim(); if (p.length > 1 && !MINE.test(p) && !amounts(p).some(x => x.cur)) { note = p; break; } }
   const inc = IN.test(text) && !(OUT.test(text) && !/salary|راتب|واردة|incoming|received|credited|إيداع|ايداع/i.test(text)), hint = NO.test(text) ? 'declined' : CASH.test(text) ? 'cash' : '';
-  return { id: a.id, note: note || a.app, amount: hit.amount, cur: hit.cur || 'IQD', date: iso(new Date(a.at)), at: a.at, cat: inc ? 'inc' : category(S, note), hint, src: `${a.app}: ${[a.title, a.text].filter(Boolean).join('. ').replace(/\s+/g, ' ')}`.slice(0, 220) };
+  return { id: a.id, note: note || a.app, amount: hit.amount, cur: hit.cur || 'IQD', date: iso(new Date(a.at)), at: a.at, cat: inc ? 'inc' : category(S, note), hint, src: `${a.app}: ${[a.title !== a.app && a.title, a.text].filter(Boolean).join('. ').replace(/\s+/g, ' ')}`.slice(0, 220) };
 }
