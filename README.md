@@ -1,4 +1,4 @@
-# Purselight 4.3
+# Purselight 4.4
 
 Private money dashboard in dinar and dollar. Plain HTML, CSS and JavaScript, no libraries, no build step. Your records are never in these files: they exist only in the browser on your phone.
 
@@ -15,6 +15,10 @@ Private money dashboard in dinar and dollar. Plain HTML, CSS and JavaScript, no 
 | `screens.js`, `sheets.js`, `charts.js` | What you see |
 | `currency.js` | Dinar and dollar: showing, converting, storing |
 | `backup.js` | Backup and CSV files |
+| `debts.js` | Debts: who owes what, in each debt's own currency |
+| `parse.js` | Reads amounts from a sentence or a bank alert, on the phone |
+| `more.js` | Debt, several-at-once and bank alert windows |
+| `i18n.js` | Arabic wording |
 | `lock.js` | Optional PIN screen |
 | `pwa.js`, `sw.js`, `manifest.webmanifest`, icons | Installing, offline use, updates |
 | `native.js` | Used only inside the Android app |
@@ -29,6 +33,10 @@ Private money dashboard in dinar and dollar. Plain HTML, CSS and JavaScript, no 
 - Data belongs to one web address in one browser. Moving to a new address needs a backup file: save it in the old place, import it in the new one.
 
 Clearing browsing data, uninstalling the browser, using another profile, or resetting the phone removes all of it. Keep backup files somewhere else.
+
+## Bank alerts (Android only)
+
+Off until the person allows notification reading and chooses the bank apps. `android/Alerts.java` keeps only alerts from those apps that name an amount, and skips codes and passwords. They wait in the app's private storage until checked. The app has no internet permission.
 
 ## Publishing an update
 

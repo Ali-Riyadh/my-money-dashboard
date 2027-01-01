@@ -5,6 +5,8 @@ import { blank } from './model.js';
 import * as F from './finance.js';
 import { ui, screens, txList, storageState } from './screens.js';
 import * as Sh from './sheets.js';
+import * as Mo from './more.js';
+import * as D from './debts.js';
 import { backupText, backupName, readBackup, csvText, giveFile } from './backup.js';
 import * as lock from './lock.js';
 import { pwa, start as startPwa, install, applyUpdate } from './pwa.js';
@@ -49,12 +51,16 @@ function go(tab, push = true) {
   if (tab !== ui.tab && push) try { history.pushState({ tab }, ''); } catch (e) {}
   if (tab === 'home') ui.view = F.cur(S());
   if (tab !== 'activity') { ui.filter = { ...F.NO_FILTER }; ui.shown = 100; }
-  ui.tab = tab; render(); scrollTo(0, 0); if (tab === 'settings') details();
+  if (tab === 'settings') bank(); ui.tab = tab; render(); scrollTo(0, 0); if (tab === 'settings') details();
 }
 async function details() {
   ui.snaps = await listSnaps().catch(() => []); try { ui.usage = (await navigator.storage.estimate()).usage; } catch (e) { ui.usage = null; }
   const el = document.activeElement; if (ui.tab === 'settings' && !(el && el.tagName === 'INPUT')) { const y = scrollY; render(); scrollTo(0, y); }
 }
+/* Alerts from the chosen bank apps, collected while the app was closed */
+function bank() { if (native && native.alertInfo) { ui.bank = native.alertInfo(); ui.alerts = ui.bank && ui.bank.allowed && ui.bank.apps.length ? native.alerts() : []; } }
+ui.redraw = () => { bank(); render(); };
+window.alertsChanged = () => { const n = ui.alerts.length; bank(); if (!locked && !Sh.isOpen() && !document.body.classList.contains('typing') && ui.alerts.length !== n) render(); };
 /* Only how amounts are shown changes. The first time, the rate is asked for. */
 async function setView(v) { if (v === S().view) return; const set = () => commit({ main: { view: v } }); if (v !== raw().base && !raw().rate) return Sh.rateSheet(set); await set(); }
 const showOnly = f => { ui.filter = { ...F.NO_FILTER, ...f }; ui.shown = 100; if (ui.tab !== 'activity') try { history.pushState({ tab: 'activity' }, ''); } catch (e) {} ui.tab = 'activity'; render(); scrollTo(0, 0); };
@@ -66,6 +72,15 @@ const swapped = m => prev => { go('home'); toast(m, () => replaceAll(prev, 'Befo
 const A = {
   tab: v => go(v), month(v) { ui.view = shift(ui.view, +v); ui.shown = 100; render(); }, year(v) { ui.year += +v; render(); }, range(v) { ui.range = v; render(); },
   hide: () => commit({ main: { hide: !S().hide } }), theme: v => commit({ main: { theme: v } }), lang: v => commit({ main: { lang: v } }),
+  quick: () => Mo.quickSheet(), kdrop: v => Mo.dropRow(v), alerts: () => Mo.alertSheet(),
+  bankon: () => Mo.accessSheet(), bankapps: () => Mo.appSheet(), appinfo() { trip.at = Date.now(); native.appInfo(); }, bankoff() { native.setAlertApps([]); native.dropAlerts(ui.alerts.map(a => a.id)); bank(); render(); toast('Bank alerts are off'); },
+  debt: () => Mo.debtSheet(), ddir(v, b) { Sh.sheet.what = v; press(b); }, dwho(v, b) { $('dWho').value = b.textContent; press(b); }, dall(v) { const x = D.people(raw()).find(p => p.p.id === ui.person); document.querySelector(`[data-act=tcur][data-v=${v}]`).click(); $('tAmt').value = plain(Math.abs(x.left[v]), v); Sh.entryNote(); },
+  person(v) { ui.person = +v; go('person'); }, editperson: v => Mo.personSheet(by('people', v)), dlend: v => Mo.debtSheet('lent', +v), dborrow: v => Mo.debtSheet('borrowed', +v), dgot: v => Mo.debtSheet('got', +v), dback: v => Mo.debtSheet('back', +v),
+  editdebt(v) { const d = by('debts', v); Mo.debtSheet(d.dir === 'out' ? 'lent' : 'borrowed', d.who, d); }, deldebt: v => saveAs({ main: { debts: S().debts.filter(d => String(d.id) !== v) } }, 'Record deleted'),
+  delperson(v) {
+    const p = by('people', v), n = S().debts.filter(d => d.who === p.id).length;
+    Sh.ask('Delete this person?', n ? `This also deletes ${plural(n, 'record')} and takes back their effect on your balance.` : 'There are no records for this person.', 'Delete', async () => { ui.tab = 'debts'; await saveAs({ main: { people: S().people.filter(x => x.id !== p.id), debts: S().debts.filter(d => d.who !== p.id) } }, 'Person deleted'); });
+  },
   add: () => Sh.txSheet(), edit: v => Sh.txSheet(by('tx', v)), close: Sh.close, more() { ui.shown += 100; $('list').innerHTML = txList(S()); },
   cat: v => showOnly({ cat: v }), catall: v => showOnly(ui.range === 'year' ? { cat: v, yr: String(ui.year) } : { cat: v, yr: 'all' }),
   filters: () => Sh.filterSheet(n => { ui.filter = n; ui.shown = 100; render(); }), nofilter() { ui.filter = { ...F.NO_FILTER, q: ui.filter.q }; render(); }, ftype(v, b) { Sh.sheet.ftype = v; press(b); },
@@ -95,7 +110,7 @@ const A = {
   async export() { if (await giveFile(backupName(), 'application/json', backupText({ ...raw(), lastBackup: today() }))) { await commit({ main: { lastBackup: today() } }); toast('Backup file created'); } },
   async csv() { if (await giveFile(`purselight-${today()}.csv`, 'text/csv', csvText(named(raw())))) toast('CSV file created'); },
   import() { trip.at = Date.now(); $('file').click(); },
-  erase: () => Sh.ask('Erase everything?', `This removes all ${plural(S().tx.length, 'entry', 'entries')}, bills, goals and settings from the app. A restore point stays on this phone, but save a backup file first to be sure.`, 'Erase everything', async () => { const prev = await replaceAll(blank(), 'Before erasing everything'); swapped('Everything erased')(prev); }),
+  erase: () => Sh.ask('Erase everything?', `This removes all ${plural(S().tx.length, 'entry', 'entries')}, bills, goals and settings from the app. A restore point stays on this phone, but save a backup file first to be sure.`, 'Erase everything', async () => { const prev = await replaceAll(blank(), 'Before erasing everything'); if (native && native.dropAlerts) native.dropAlerts(ui.alerts.map(a => a.id)); bank(); swapped('Everything erased')(prev); }),
   async snapnow() { await snapshot('Made by you'); await details(); toast('Restore point made'); },
   async snap(v) {
     const raw = await getSnap(v); let next;
@@ -198,7 +213,7 @@ document.addEventListener('focusout', () => document.body.classList.remove('typi
 matchMedia('(prefers-color-scheme:dark)').addEventListener('change', () => look());
 addEventListener('popstate', e => { if (Sh.isOpen()) Sh.close(); if (!locked) go((e.state && e.state.tab) || 'home', false); });
 // The phone's back button in the Android app: close a sheet, then go to Home, then ask before leaving
-window.appBack = () => { if (Sh.isOpen()) { Sh.close(); return true; } if (!locked && !store.blocked && ui.tab !== 'home') { go('home', false); return true; } if (locked || store.blocked) return false; askLeave(); return true; };
+window.appBack = () => { if (Sh.isOpen()) { Sh.close(); return true; } if (!locked && !store.blocked && ui.tab !== 'home') { go(ui.tab === 'person' ? 'debts' : 'home', false); return true; } if (locked || store.blocked) return false; askLeave(); return true; };
 const askLeave = () => Sh.open('Close Purselight?', `<p style="margin:0">${lock.isOn() ? 'It will lock when it closes.' : 'Everything you saved is kept.'}</p><div class="acts two"><button class="pri">Yes</button><button type="button" class="sec" data-act="close">No</button></div>`, () => { Sh.close(); if (canLock()) showLock(false, false, true); native.leave(); });
 const canLock = () => lock.isOn() && !locked && !store.blocked;
 document.addEventListener('visibilitychange', async () => {
@@ -209,8 +224,12 @@ document.addEventListener('visibilitychange', async () => {
   }
   if (locked) { if (scanning) again = true; else if (Date.now() - refused > 1500 && !$('lock').querySelector('.code') && !$('pin').value) { if (bioReady()) scan(); else $('pin').focus(); } return; }
   if (canLock() && left && Date.now() - left >= Math.max(lock.delay(), away ? 120 : 0) * 1000) return showLock(); left = 0;
+  if (!locked && !store.blocked) bankBack();
   if (!locked && !store.blocked && !Sh.isOpen()) { if (native && ui.tab === 'settings' && !document.body.classList.contains('typing')) render(); await reload().catch(() => {}); if (today() !== lastDay) { if (ui.view === lastCur) ui.view = F.cur(S()); lastDay = today(); render(); } await addDue(); }
 });
+
+/* Back from the phone's settings: go straight on to choosing the bank apps */
+function bankBack() { const was = ui.bank && ui.bank.allowed, n = ui.alerts.length; bank(); if (!was && ui.bank && ui.bank.allowed && !ui.bank.apps.length) { render(); return Mo.appSheet(); } if (ui.alerts.length !== n && !Sh.isOpen() && !document.body.classList.contains('typing')) render(); }
 
 /* ---------- start ---------- */
 async function addDue() {
@@ -218,7 +237,7 @@ async function addDue() {
   try { const inv = await commit(c); toast(`${plural(c.put.length, 'repeating entry', 'repeating entries')} added`, () => commit({ put: inv.put, del: inv.del })); } catch (e) { chrome(); }
 }
 async function opened() {
-  ui.view = F.cur(S());
+  ui.view = F.cur(S()); bank();
   render(); autoBackup(backupText); await addDue();
   if (new URLSearchParams(location.search).has('add') && !store.blocked) { try { history.replaceState(history.state, '', location.pathname); } catch (e) {} Sh.txSheet(); }
 }

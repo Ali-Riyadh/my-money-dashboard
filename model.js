@@ -6,14 +6,14 @@ export const VERSION = 3;
 
 const CATS = [['food', 'Groceries'], ['eat', 'Eating out'], ['car', 'Fuel and transport'], ['home', 'Home and electricity'], ['net', 'Phone and internet'], ['health', 'Health'], ['family', 'Family'], ['shop', 'Shopping'], ['other', 'Other']];
 const WORDS = {
-  eat: /restaurant|cafe|coffee|lunch|dinner|breakfast|burger|pizza|kebab|shawarma|مطعم|قهوة|كهوة|غدا|عشا|ريوك|كباب|شاورما/i,
-  car: /fuel|petrol|gas\b|benzin|taxi|careem|baly|\bcar\b|parking|بنزين|بانزين|تكسي|سيارة|كراج/i,
+  eat: /restaurant|cafe|coffee|lunch|dinner|breakfast|burger|pizza|kebab|shawarma|مطعم|قهوة|كهوة|فطور|غدا|عشا|ريوك|كباب|شاورما/i,
+  car: /fuel|petrol|gas\b|benzin|taxi|careem|baly|\bcar\b|parking|بنزين|بانزين|وقود|تكسي|سيارة|كراج/i,
   home: /\brent\b|electric|generator|water|furniture|ايجار|إيجار|كهرباء|مولد|ماي|غاز/i,
   net: /internet|phone|mobile|wifi|sim\b|zain|asiacell|korek|انترنت|إنترنت|موبايل|رصيد|كارت/i,
   health: /doctor|pharmacy|medicine|dentist|hospital|clinic|دكتور|طبيب|صيدلية|دوا|علاج/i,
-  family: /family|mother|father|kids|wife|gift|اهل|أهل|عائلة|هدية/i,
+  family: /family|mother|father|kids|wife|gift|اهل|أهل|عائلة|هدية|gifts?/i,
   shop: /clothes|shoes|shopping|shirt|amazon|ملابس|حذاء|تسوق/i,
-  food: /food|grocer|market|bread|meat|vegetable|fruit|سوق|ماركت|خبز|صمون|لحم|خضر|اكل|أكل/i
+  food: /food|grocer|market|bread|meat|vegetable|fruit|carrefour|كارفور|سوق|ماركت|خبز|صمون|لحم|خضر|اكل|أكل/i
 };
 export function guessCategory(note, cats) {
   for (const k in WORDS) if (WORDS[k].test(note) && cats.some(c => c.id === k)) return k;
@@ -22,7 +22,7 @@ export function guessCategory(note, cats) {
 
 export const blank = () => ({
   v: VERSION, rev: 0, start: 0, salary: 0, budget: 0, budgets: {}, cycles: {}, saveTarget: 0, tx: [],
-  cats: CATS.map(([id, name]) => ({ id, name, limit: 0 })), bills: [], goals: [], rules: [], unread: [],
+  cats: CATS.map(([id, name]) => ({ id, name, limit: 0 })), bills: [], goals: [], rules: [], people: [], debts: [], unread: [],
   base: 'IQD', view: 'IQD', rate: 0, rateAt: '', hide: false, theme: 'auto', lang: 'en', lastBackup: '', snooze: ''
 });
 export const mainOf = ({ tx, ...main }) => main;
@@ -74,6 +74,10 @@ export function upgrade(old) {
     if (r.type === 'exp') r.cat = cat(t.cat, r.note);
     return r;
   });
+  // people and what was lent, borrowed and paid back. A record without a known person gets one, so it is never lost.
+  each('people', 'person', p => text(p.name).trim(), p => ({ ...p, id: id(p.id), name: text(p.name).trim() }));
+  each('debts', 'debt', d => isDate(d.date) && pos(d.amount) && ['in', 'out'].includes(d.dir), d => ({ ...d, id: id(d.id), who: Number(d.who) || 0, amount: pos(d.amount), note: text(d.note) }));
+  for (const d of s.debts) if (!s.people.some(p => p.id === d.who)) { if (!d.who) d.who = id(0); s.people.push({ id: d.who, name: '?' }); }
   s.unread = unread;
   s.rev = Math.max(0, Math.round(Number(src.rev)) || 0);
   s.hide = !!src.hide; s.theme = ['light', 'dark'].includes(src.theme) ? src.theme : 'auto'; s.lang = src.lang === 'ar' ? 'ar' : 'en';
@@ -91,6 +95,7 @@ export function verify(old, s) {
   if (count('tx') !== s.tx.length + parked('entry')) bad.push('The number of entries does not match.');
   if (count('bills') !== s.bills.length + parked('bill')) bad.push('The number of bills does not match.');
   if (count('goals') !== s.goals.length + parked('goal')) bad.push('The number of goals does not match.');
+  if (count('debts') !== s.debts.length + parked('debt')) bad.push('The number of debts does not match.');
   const usable = list(old.tx).filter(t => isObj(t) && isDate(t.date) && pos(t.amount)).map(t => ({ type: t.type, amount: pos(t.amount) }));
   if (Math.abs((Number(old.start) || 0) + net(usable) - s.start - net(s.tx)) > 0.001) bad.push('The balance does not match.');
   if (pos(old.salary) !== s.salary || pos(old.budget) !== s.budget) bad.push('The salary or allocation does not match.');

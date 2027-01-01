@@ -10,6 +10,7 @@ import { ui, money } from './screens.js';
 import { summary } from './backup.js';
 
 const dlg = $('dlg'); let onSubmit = null, busy = false; export let sheet = {};
+export const useSheet = x => { sheet = x; };
 export const isOpen = () => dlg.open;
 export const close = () => { want = false; dlg.close(); };
 // While the app is locked an open sheet is put aside, with everything typed in it, and comes back after unlocking
@@ -25,7 +26,7 @@ export function open(title, body, submit) {
 export function showDate(e) {
   if (!ar || !/^(date|month)$/.test(e.type)) return;
   if (!e.parentElement.classList.contains('dbox')) { const w = document.createElement('div'); w.className = 'dbox'; e.before(w); w.append(e, document.createElement('span')); }
-  const v = e.value; e.nextElementSibling.textContent = !v ? tr(e.type === 'date' ? 'Choose a date' : 'Choose a month') : e.type === 'month' ? mName(v) : `${+v.slice(8)} ${mName(v.slice(0, 7))}`;
+  const v = e.value; e.nextElementSibling.textContent = !v ? tr(e.type === 'date' ? 'Choose a date' : 'Choose a month') : e.type === 'month' ? mName(v) : `${+v.slice(8)} ${mName(v.slice(0, 7), { year: !e.closest('.check') || v.slice(0, 4) !== today().slice(0, 4) })}`;
 }
 export function fail(m, id) {
   let e = dlg.querySelector('.err');
@@ -45,19 +46,19 @@ export function toast(m, undo) {
 export async function saveAs(change, message, undoable = true) { const inverse = await save(change); close(); toast(message, undoable ? () => commit(inverse) : null); }
 
 const S = V; // amounts in the currency being shown; save() turns them back
-const actions = (yes, del, id) => `<div class="acts"><button class="pri">${yes}</button>${del ? `<button type="button" class="sec danger" data-act="${del}" data-v="${id}">Delete</button>` : ''}</div>`;
-const seg = (act, items, on) => `<div class="seg">${items.map(([k, l]) => `<button type="button" data-act="${act}" data-v="${k}" aria-pressed="${k === on}">${l}</button>`).join('')}</div>`;
-const options = (items, on, own) => items.map(([v, l]) => `<option ${own ? 'dir="auto"' : ''} value="${esc(v)}" ${v === on ? 'selected' : ''}>${esc(l)}</option>`).join('');
-const catOptions = on => options(S().cats.map(c => [c.id, c.name]), on, true);
-const textInput = (id, v, max = 120) => `<input id="${id}" dir="auto" maxlength="${Math.max(max, v.length)}" autocomplete="off" enterkeyhint="done" value="${esc(v)}">`;
-const need = (id, what) => { const v = val(id); if (!v) { fail(what || 'Enter an amount above zero.', id); return 0; } return v; };
-const needRate = () => { const v = need('rRate', 'Enter how many dinars $100 is.'); if (v && (v < 10000 || v > 1e8)) { fail('Type the dinars for $100, not for $1. It is usually a number with six digits.', 'rRate'); return 0; } return v; };
-const needName = (id, what) => { const v = $(id).value.trim(); if (!v) fail(what, id); return v; };
+export const actions = (yes, del, id) => `<div class="acts"><button class="pri">${yes}</button>${del ? `<button type="button" class="sec danger" data-act="${del}" data-v="${id}">Delete</button>` : ''}</div>`;
+export const seg = (act, items, on) => `<div class="seg">${items.map(([k, l]) => `<button type="button" data-act="${act}" data-v="${k}" aria-pressed="${k === on}">${l}</button>`).join('')}</div>`;
+export const options = (items, on, own) => items.map(([v, l]) => `<option ${own ? 'dir="auto"' : ''} value="${esc(v)}" ${v === on ? 'selected' : ''}>${esc(l)}</option>`).join('');
+export const catOptions = on => options(S().cats.map(c => [c.id, c.name]), on, true);
+export const textInput = (id, v, max = 120) => `<input id="${id}" dir="auto" maxlength="${Math.max(max, v.length)}" autocomplete="off" enterkeyhint="done" value="${esc(v)}">`;
+export const need = (id, what) => { const v = val(id); if (!v) { fail(what || 'Enter an amount above zero.', id); return 0; } return v; };
+export const needRate = () => { const v = need('rRate', 'Enter how many dinars $100 is.'); if (v && (v < 10000 || v > 1e8)) { fail('Type the dinars for $100, not for $1. It is usually a number with six digits.', 'rRate'); return 0; } return v; };
+export const needName = (id, what) => { const v = $(id).value.trim(); if (!v) fail(what, id); return v; };
 
 /* ---------- entries ---------- */
 const NOTES = { USD: [[1, '#5c6f5b'], [5, '#6a5a7a'], [10, '#8f6128'], [20, '#3f7350'], [50, '#3d5f86'], [100, '#2f6a6f']], IQD: [[250, '#3d6690'], [500, '#41707a'], [1000, '#7d5b3a'], [5000, '#2c5a9c'], [10000, '#2f7446'], [25000, '#a83a37'], [50000, '#8a4a78']] };
 const noteButtons = u => NOTES[u].map(([v, c]) => `<button type="button" style="--n:${c}" data-act="note" data-v="${v}" aria-label="Add ${v}">${u === 'USD' ? '$' + v : plain(v, u)}</button>`).join('') + '<button type="button" class="clear" data-act="noteclear">Clear</button>';
-const rateBox = v => `<label for="rRate">How many dinars is $100?</label>${money('rRate', v, '', 'IQD')}<div class="small muted">Type today's rate from your exchange shop. The app has no internet, so it cannot look it up.</div>`;
+export const rateBox = v => `<label for="rRate">How many dinars is $100?</label>${money('rRate', v, '', 'IQD')}<div class="small muted">Type today's rate from your exchange shop. The app has no internet, so it cannot look it up.</div>`;
 /* Switches the entry between dinar and dollar and shows what it will be stored as */
 export function entryCur(u) { sheet.u = u; const a = $('tAmt'); a.dataset.u = u; a.inputMode = u === 'USD' ? 'decimal' : 'numeric'; a.value = typing(a.value, u); $('tNotes').innerHTML = noteButtons(u); $('tRate').innerHTML = u !== store.S.base && !store.S.rate ? rateBox(0) : ''; entryNote(); }
 export function entryNote() { const b = store.S.base, r = store.S.rate || ($('rRate') ? val('rRate') : 0), v = val('tAmt'); $('tConv').textContent = sheet.u === b || !r ? '' : `${v ? `= ${withCur(convert(v, sheet.u, b, r), b)} at ` : 'Rate: '}${plain(r, 'IQD')} for $100`; }
@@ -67,7 +68,7 @@ export function txSheet(t) {
   const fresh = !t; t = t || { type: 'exp', amount: 0, note: '', date: ui.view === F.cur(S()) ? today() : F.startOf(S(), ui.view), cat: '' };
   const cu = t.orig ? t.orig.cur : fresh ? unitName() : store.S.base, shownAmt = t.orig ? t.orig.amount : fresh ? 0 : store.S.tx.find(x => x.id === t.id).amount;
   sheet = { type: t.type, cat: t.cat || '', touched: !!t.cat, u: cu };
-  open(fresh ? 'Add entry' : 'Edit entry', `${seg('type', [['exp', 'Spending'], ['inc', 'Income']], t.type)}
+  open(fresh ? 'Add entry' : 'Edit entry', `${fresh ? '<button type="button" class="txt several" data-act="quick">Several at once</button>' : ''}${seg('type', [['exp', 'Spending'], ['inc', 'Income']], t.type)}
   <div class="split" style="align-items:end;margin-top:12px"><label for="tAmt" style="margin:0">Amount</label><div style="width:150px">${seg('tcur', [['IQD', 'IQD'], ['USD', '$']], cu)}</div></div><div style="height:4px"></div>${money('tAmt', shownAmt, 'amt', cu)}<div class="small muted" id="tConv" aria-live="polite"></div><div id="tRate"></div>
   <div class="notes" id="tNotes" role="group" aria-label="Tap banknotes to add them up">${noteButtons(cu)}</div>
   <label for="tNote">Description (optional)</label>${textInput('tNote', t.note)}
@@ -211,7 +212,7 @@ export function catSheet(c) {
 /* ---------- replacing data: always shows what is inside first ---------- */
 export function previewSheet(next, title, reason, after, download = '') {
   const a = summary(next), b = summary(store.S), had = b.entries || S().rev, line = (l, k, f = (n, s) => ['balance', 'income', 'spending', 'salary', 'budget'].includes(k) ? withCur(n, s.base) : n.toLocaleString('en-US')) => `<tr><th scope="row">${l}</th><td>${f(a[k], a)}</td>${had ? `<td>${f(b[k], b)}</td>` : ''}</tr>`;
-  open(title, `<table style="margin-top:8px"><tr><th></th><th scope="col">In the backup</th>${had ? '<th scope="col">Here now</th>' : ''}</tr>${line('Entries', 'entries')}${line('First', 'first', d => d || '–')}${line('Last', 'last', d => d || '–')}${line('Balance', 'balance')}${line('Income, total', 'income')}${line('Spending, total', 'spending')}${line('Salary', 'salary')}${line('Budget', 'budget')}${line('Categories', 'cats')}${line('Bills', 'bills')}${line('Goals', 'goals')}${line('Repeating', 'rules')}</table>
+  open(title, `<table style="margin-top:8px"><tr><th></th><th scope="col">In the backup</th>${had ? '<th scope="col">Here now</th>' : ''}</tr>${line('Entries', 'entries')}${line('First', 'first', d => d || '–')}${line('Last', 'last', d => d || '–')}${line('Balance', 'balance')}${line('Income, total', 'income')}${line('Spending, total', 'spending')}${line('Salary', 'salary')}${line('Budget', 'budget')}${line('Categories', 'cats')}${line('Bills', 'bills')}${line('Goals', 'goals')}${line('Repeating', 'rules')}${line('Debts', 'debts')}</table>
   ${a.unread ? `<p class="small muted">${plural(a.unread, 'record')} without a usable date or amount will be kept aside and not counted.</p>` : ''}
   <p>${had ? 'Everything here now will be replaced. A restore point is made first, so you can go back.' : 'This will become your data on this phone.'}</p><div class="acts"><button class="pri">${had ? 'Replace my data' : 'Use this backup'}</button>${download || '<button type="button" class="sec" data-act="close">Cancel</button>'}</div>`, async () => {
     const prev = await replaceAll(next, reason); close(); after(prev);

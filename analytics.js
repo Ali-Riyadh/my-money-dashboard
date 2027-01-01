@@ -1,5 +1,5 @@
 // Summaries for the Analytics screen, always worked out from the stored entries.
-import { months, month, perDay, catName, cur, figures } from './finance.js';
+import { months, month, perDay, catName, cur, figures, debtMoves } from './finance.js';
 import { shift, pad, sum, today } from './util.js';
 
 export const yearsWithData = S => { const y = [...new Set([...months(S).keys()].map(k => +k.slice(0, 4)))]; const now = +today().slice(0, 4); if (!y.includes(now)) y.push(now); return y.sort((a, b) => a - b); };
@@ -22,6 +22,6 @@ export function compareMonths(S, a, b) {
 export const dailyAverage = (S, ym) => { const d = perDay(S, ym, true), n = ym === cur(S) ? figures(S, ym).dayN : d.length; return sum(d, x => x) / n; };
 /* Balance at the end of each day (or month), from the entries' dates. Days that have not come yet are left out. */
 export function balanceLine(S, ends) {
-  const t = today(), list = ends.filter((e, i) => e <= t || (i && ends[i - 1] < t)), rows = [...S.tx].sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0); let b = S.start, i = 0;
+  const t = today(), list = ends.filter((e, i) => e <= t || (i && ends[i - 1] < t)), rows = [...S.tx, ...debtMoves(S)].sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0); let b = S.start, i = 0;
   return list.map(e => { const lim = e > t ? t : e; while (i < rows.length && rows[i].date <= lim) { b += rows[i].type === 'inc' ? rows[i].amount : -rows[i].amount; i++; } return { d: lim, v: b }; });
 }

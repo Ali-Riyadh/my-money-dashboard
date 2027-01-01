@@ -32,7 +32,9 @@ export function months(S) {
   return m;
 }
 export const month = (S, ym) => months(S).get(ym) || EMPTY;
-export const balance = S => { let b = S.start; for (const m of months(S).values()) b += m.inc - m.exp; return b; };
+/* Money lent or borrowed changes the balance but is neither spending nor income */
+export const debtMoves = S => S.debts.filter(d => !d.off).map(d => ({ date: d.date, type: d.dir === 'in' ? 'inc' : 'exp', amount: d.amount }));
+export const balance = S => { let b = S.start + sum(debtMoves(S), d => d.type === 'inc' ? d.amount : -d.amount); for (const m of months(S).values()) b += m.inc - m.exp; return b; };
 export const setAside = S => sum(S.goals, g => g.saved);
 export const available = S => balance(S) - setAside(S);
 export const budgetFor = (S, ym) => S.budgets[ym] || S.budget;

@@ -10,7 +10,7 @@ export const convert = (v, from, to, rate) => from === to ? v : from === 'USD' ?
 const tidy = (v, cur) => cur === 'IQD' ? Math.round(v) : Math.round(v * 1e6) / 1e6;
 const alike = (a, b, cur) => { const p = cur === 'USD' ? 100 : 1; return Math.round(a * p) === Math.round(b * p); };
 
-const LISTS = { tx: ['amount'], bills: ['amount'], rules: ['amount'], goals: ['target', 'saved'], cats: ['limit'] }, SINGLE = ['start', 'salary', 'budget', 'saveTarget'];
+const LISTS = { tx: ['amount'], bills: ['amount'], rules: ['amount'], debts: ['amount'], goals: ['target', 'saved'], cats: ['limit'] }, SINGLE = ['start', 'salary', 'budget', 'saveTarget'];
 const cache = new WeakMap();
 /* In Arabic, the names the app itself gave (first categories, the word Salary) are shown in Arabic. The stored names stay as they are. */
 export const named = S => !ar ? S : { ...S, cats: S.cats.map(c => CATS_AR[c.id] && CATS_AR[c.id][0] === c.name ? { ...c, name: CATS_AR[c.id][1] } : c), tx: S.tx.map(t => t.salary && t.note === 'Salary' ? { ...t, note: 'الراتب' } : t) };

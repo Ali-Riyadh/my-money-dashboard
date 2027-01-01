@@ -15,5 +15,10 @@ export const native = A ? {
   hidePreview: on => A.hidePreview && A.hidePreview(on), // no picture of the app in the recent-apps view
   lang: l => A.setLang && A.setLang(l), // the phone's own calendar window follows the app's language
   leave: () => A.leave(),
+  // Bank alerts: kept by the Android side from the chosen apps only, until they are checked here
+  alertInfo: () => A.alertInfo ? JSON.parse(A.alertInfo()) : null, // {allowed, apps: [{p, l}]}
+  appList: () => JSON.parse(A.appList()), setAlertApps: list => A.setAlertApps(JSON.stringify(list)),
+  alerts: () => { try { return JSON.parse(A.alerts()); } catch (e) { return []; } }, dropAlerts: ids => A.dropAlerts && A.dropAlerts(JSON.stringify(ids)), returnAlerts: list => A.returnAlerts(JSON.stringify(list)),
+  askAlerts: () => A.askAlerts(), appInfo: () => A.appInfo(),
   bars: dark => A.setBars(dark)
 } : null;
