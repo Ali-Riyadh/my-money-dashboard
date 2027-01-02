@@ -1,0 +1,9 @@
+Note: MainActivity.java uses or overrides a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+Note: MainActivity.java uses or overrides a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+package: name='io.github.aliriyadh.mymoney' versionCode='10' versionName='4.4.2' platformBuildVersionName='16' platformBuildVersionCode='36' compileSdkVersion='36' compileSdkVersionCodename='16'
+uses-permission: name='android.permission.USE_BIOMETRIC'
+application: label='Purselight' icon='res/mipmap-anydpi-v26/ic_launcher.xml'
+launchable-activity: name='io.github.aliriyadh.mymoney.MainActivity'  label='' icon=''
+feature-group: label=''

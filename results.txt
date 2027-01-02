@@ -1,0 +1,110 @@
+ok   previous version has data
+ok   updating over it keeps the data
+ok   version 4.4.2 (10) for Android 16
+ok   no internet permission
+ok   opens empty
+ok   database works
+ok   backup preview
+ok   backup imported
+ok   entry added
+ok   dollar view
+ok   back to dinars
+ok   page stays clear of the phone bars (2210 of 2400)
+ok   keyboard does not cover the box (530 of 842, tNote 452)
+ok   automatic backup in Documents (1 before, 2 now, 3 entries) 
+ok   Arabic text kept in the backup
+ok   settings show the backup
+ok   back button returns Home
+ok   back button closes a sheet
+ok   back on Home asks first
+ok   No: stays open
+ok   back again counts as No
+ok   Yes: leaves the app
+ok   opens again without the message
+ok   data there after closing the app
+ok   Chrome data cleared
+ok   data there after clearing Chrome
+ok   data there after updating the app
+ok   recovers from the second private copy if its web storage is wiped
+ok   opened and closed 10 times, slowest 2580 ms with test overhead
+ok   Import opens the phone file list
+ok   Save backup opens the phone save window
+ok   cancelled save is not counted as a backup
+ok   app is in front again
+ok   reopens after using the save window
+ok   erase
+ok   an empty dashboard does not overwrite the backup file
+ok   stays erased
+ok   backup file stays after uninstalling
+ok   new install restored from that file
+ok   new install makes its own backup and leaves the old one
+ok   data there after restarting the phone
+ok   amounts hidden when opened
+ok   hidden in Settings too
+ok   the eye shows them
+ok   hidden again after leaving
+ok   choosing a file keeps them shown
+ok   hidden next time
+ok   debt added
+ok   debt paid back
+ok   back goes to the list
+ok   two entries from one sentence
+ok   bank alerts are off at first
+ok   nothing is read without permission
+ok   the phone settings open
+ok   comes back to choosing apps
+ok   apps are listed
+ok   nothing is read before an app is chosen
+ok   two payments kept, code and chat ignored (2)
+ok   Home says so
+ok   caught while the app was closed
+ok   read correctly
+ok   two saved after approval, the one already in the records left out, list empty
+ok   balance right after debts, sentence and alerts
+ok   off again: nothing is read
+ok   still no internet permission
+ok   settings mention fingerprint
+ok   with no fingerprint saved it says so
+ok   PIN screen shown before fingerprint is on
+ok   PIN opens the app
+ok   turning it on needs the PIN
+ok   the phone asks for the fingerprint
+ok   fingerprint turned on
+ok   locked at start, no amounts on the page
+ok   fingerprint window opens by itself
+ok   a different finger does not open it
+ok   the saved finger opens it
+ok   Use PIN closes the window
+ok   the PIN still opens it
+ok   a new PIN locks right away
+ok   home button: locked, asks for the fingerprint
+ok   home button: the finger opens it, and it stays open
+ok   back button, Yes: leaves the app
+ok   back button: locked, asks for the fingerprint
+ok   back button: the finger opens it, and it stays open
+ok   screen off: locked at once
+ok   screen off: locked, asks for the fingerprint
+ok   screen off: the finger opens it, and it stays open
+ok   a half typed entry is still there
+ok   recent apps: locked, asks for the fingerprint
+ok   recent apps: the finger opens it, and it stays open
+ok   left during the scan: locked, asks for the fingerprint
+ok   left during the scan: the finger opens it, and it stays open
+ok   choosing a backup file does not lock
+ok   and coming back from it stays open
+ok   Arabic: right to left
+ok   Arabic: the scan window is in Arabic
+ok   Arabic: the finger opens it
+ok   Arabic stays after closing, same balance
+ok   the calendar window is in Arabic
+ok   back to English
+ok   fingerprint stays on after updating
+ok   data there after updating with the lock on
+ok   fingerprint removed from the phone: PIN only
+ok   and the PIN opens it
+ok   release version starts
+ok   release version has debugging off
+ok   Google Play file installs and starts
+ok   the app never crashed (closed 0 times by Android restarting Google services) 
+ok   the app never froze
+109 checks, 0 failed
