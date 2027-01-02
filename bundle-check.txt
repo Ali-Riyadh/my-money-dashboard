@@ -1,0 +1,33 @@
+App Bundle information
+------------
+Feature modules:
+	Feature module: base
+		File: res/mipmap-anydpi-v26/ic_launcher.xml
+		File: res/xml/no_transfer.xml
+		File: res/drawable-nodpi-v4/ic_fg.png
+		File: dex/classes.dex
+		File: assets/sheets.js
+		File: assets/charts.js
+		File: assets/model.js
+		File: assets/finance.js
+		File: assets/index.html
+		File: assets/screens.js
+		File: assets/pwa.js
+		File: assets/sample.js
+		File: assets/store.js
+		File: assets/util.js
+		File: assets/i18n.js
+		File: assets/icon-192.png
+		File: assets/native.js
+		File: assets/parse.js
+		File: assets/analytics.js
+		File: assets/debts.js
+		File: assets/backup.js
+		File: assets/app.css
+		File: assets/db.js
+		File: assets/manifest.webmanifest
+		File: assets/main.js
+		File: assets/more.js
+		File: assets/currency.js
+		File: assets/apple-touch-icon.png
+		File: assets/lock.js
