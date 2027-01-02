@@ -20,7 +20,7 @@ export function release() { held = false; if (want) { want = false; dlg.showModa
 export function open(title, body, submit) {
   dlg.innerHTML = `<form novalidate><div class="split" style="align-items:center"><h2 tabindex="-1" autofocus dir="auto">${title}</h2><button type="button" class="icon" data-act="close" aria-label="Close"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button></div>${body}</form>`;
   dlg.querySelectorAll('input[type=date],input[type=month]').forEach(showDate);
-  onSubmit = submit; busy = false; if (held) { want = true; return; } if (!dlg.open) dlg.showModal(); dlg.scrollTop = 0;
+  onSubmit = submit; again = null; busy = false; if (held) { want = true; return; } if (!dlg.open) dlg.showModal(); dlg.scrollTop = 0;
 }
 /* The phone writes dates in its own language. In Arabic the app writes them itself, on top of the box. */
 export function showDate(e) {
@@ -28,6 +28,9 @@ export function showDate(e) {
   if (!e.parentElement.classList.contains('dbox')) { const w = document.createElement('div'); w.className = 'dbox'; e.before(w); w.append(e, document.createElement('span')); }
   const v = e.value; e.nextElementSibling.textContent = !v ? tr(e.type === 'date' ? 'Choose a date' : 'Choose a month') : e.type === 'month' ? mName(v) : `${+v.slice(8)} ${mName(v.slice(0, 7), { year: !e.closest('.check') || v.slice(0, 4) !== today().slice(0, 4) })}`;
 }
+let again = null; // draws the amounts of the open window again after they are shown or hidden
+export const peek = () => { if (again && (dlg.open || want)) again(); };
+const peekButton = () => ui.show ? '' : '<button type="button" class="txt" data-act="peek">Show amounts</button>';
 export function fail(m, id) {
   let e = dlg.querySelector('.err');
   if (!e) { e = document.createElement('p'); e.className = 'err'; e.setAttribute('role', 'alert'); dlg.querySelector('.acts').before(e); }
@@ -160,10 +163,10 @@ export function salarySheet(after) {
   const maybe = early[early.length - 1] || (canNext && have.length > 1 ? have[have.length - 1] : null);
   const target = maybe || (canNext && (have.length ? left <= 15 : left <= 7)) ? next : c;
   sheet = { maybe, next };
-  open('Add salary', `${maybe ? `<p style="margin:0">A salary of ${withCur(maybe.amount)} dated ${dName(maybe.date)} is already recorded.</p><label for="yHas">Is it the one you are adding now?</label><select id="yHas">${options([['', 'Choose'], ['new', 'No, add this money to my balance'], ['same', 'Yes, it is already in my balance']], '')}</select>` : ''}
+  open('Add salary', `${maybe ? `<p style="margin:0" id="yOld"></p><label for="yHas">Is it the one you are adding now?</label><select id="yHas">${options([['', 'Choose'], ['new', 'No, add this money to my balance'], ['same', 'Yes, it is already in my balance']], '')}</select>` : ''}
   <label for="yAmt">Amount (${unitName()})</label>${money('yAmt', S().salary, 'amt')}<div id="yMore"><label for="yFor">Salary for</label><select id="yFor">${options([[c, mName(c) + (have.length ? ' (already added)' : '')], ...(canNext ? [[next, mName(next)]] : [])], target)}</select></div>
   <label for="yStart">Budget</label><select id="yStart">${options([['now', 'Start again from 0 now'], ['keep', 'Keep it as it is']], target === c && have.length ? 'keep' : 'now')}</select>
-  <div class="ba" id="yBal" aria-live="polite"></div><p id="yNote" style="margin:10px 0 0" aria-live="polite"></p>${actions('Add salary')}`, async () => {
+  <div class="ba" id="yBal" aria-live="polite"></div><div id="yEye"></div><p id="yNote" style="margin:10px 0 0" aria-live="polite"></p>${actions('Add salary')}`, async () => {
     const has = $('yHas') ? $('yHas').value : 'new', ym = has === 'same' ? next : $('yFor').value, now = $('yStart').value === 'now';
     if (!has) return fail('Choose whether this salary is already in your balance.', 'yHas');
     if (has === 'same') { if (!now) return fail('Nothing would change. Choose to start the budget again, or close this.', 'yStart'); return startCycle(next, () => early.length ? [] : [{ ...maybe, budgetMonth: next }], `${mLong(next)}'s budget started`, after); }
@@ -171,11 +174,12 @@ export function salarySheet(after) {
     if (now) return startCycle(ym, id => [row(id, today())], `Salary added, ${mLong(ym)}'s budget started`, after);
     const inv = await save({ put: [ym === F.cur(S()) ? row(uid(), today()) : { ...row(uid(), today()), budgetMonth: ym }] }); close(); after(); toast('Salary added', async () => { await commit(inv); after(); });
   });
-  sheet = { maybe, next }; salaryNote();
+  sheet = { maybe, next }; again = salaryNote; salaryNote();
 }
 export function salaryNote() {
   const has = $('yHas') ? $('yHas').value : 'new', same = has === 'same', ym = same ? sheet.next : $('yFor').value, b = F.balance(S()), now = $('yStart').value === 'now';
   const e = dlg.querySelector('.err'); if (e) e.remove(); dlg.querySelector('.pri').textContent = same ? `Start ${mLong(sheet.next)}` : 'Add salary';
+  if (sheet.maybe) $('yOld').textContent = `A salary of ${withCur(sheet.maybe.amount)} dated ${dName(sheet.maybe.date)} is already recorded.`; $('yEye').innerHTML = peekButton();
   $('yMore').hidden = same; $('yAmt').disabled = same;
   $('yBal').innerHTML = `<div><span>Balance now</span><b>${fmt(b)}</b></div><div><span>After</span><b>${has ? fmt(b + (same ? 0 : val('yAmt'))) : '?'}</b></div>`;
   $('yNote').textContent = now ? startNote(ym) : same ? '' : ym === F.cur(S()) ? 'The budget and spending stay as they are.' : `It counts as ${mLong(ym)}'s income. That budget starts on the 1st.`;
@@ -212,9 +216,10 @@ export function catSheet(c) {
 /* ---------- replacing data: always shows what is inside first ---------- */
 export function previewSheet(next, title, reason, after, download = '') {
   const a = summary(next), b = summary(store.S), had = b.entries || S().rev, line = (l, k, f = (n, s) => ['balance', 'income', 'spending', 'salary', 'budget'].includes(k) ? withCur(n, s.base) : n.toLocaleString('en-US')) => `<tr><th scope="row">${l}</th><td>${f(a[k], a)}</td>${had ? `<td>${f(b[k], b)}</td>` : ''}</tr>`;
-  open(title, `<table style="margin-top:8px"><tr><th></th><th scope="col">In the backup</th>${had ? '<th scope="col">Here now</th>' : ''}</tr>${line('Entries', 'entries')}${line('First', 'first', d => d || '–')}${line('Last', 'last', d => d || '–')}${line('Balance', 'balance')}${line('Income, total', 'income')}${line('Spending, total', 'spending')}${line('Salary', 'salary')}${line('Budget', 'budget')}${line('Categories', 'cats')}${line('Bills', 'bills')}${line('Goals', 'goals')}${line('Repeating', 'rules')}${line('Debts', 'debts')}</table>
+  open(title, `<table style="margin-top:8px"><tr><th></th><th scope="col">In the backup</th>${had ? '<th scope="col">Here now</th>' : ''}</tr>${line('Entries', 'entries')}${line('First', 'first', d => d || '–')}${line('Last', 'last', d => d || '–')}${line('Balance', 'balance')}${line('Income, total', 'income')}${line('Spending, total', 'spending')}${line('Salary', 'salary')}${line('Budget', 'budget')}${line('Categories', 'cats')}${line('Bills', 'bills')}${line('Goals', 'goals')}${line('Repeating', 'rules')}${line('Debts', 'debts')}</table>${peekButton()}
   ${a.unread ? `<p class="small muted">${plural(a.unread, 'record')} without a usable date or amount will be kept aside and not counted.</p>` : ''}
   <p>${had ? 'Everything here now will be replaced. A restore point is made first, so you can go back.' : 'This will become your data on this phone.'}</p><div class="acts"><button class="pri">${had ? 'Replace my data' : 'Use this backup'}</button>${download || '<button type="button" class="sec" data-act="close">Cancel</button>'}</div>`, async () => {
     const prev = await replaceAll(next, reason); close(); after(prev);
   });
+  again = () => previewSheet(next, title, reason, after, download);
 }

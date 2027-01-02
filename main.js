@@ -29,11 +29,11 @@ function look() {
 function render() {
   if (locked) return;
   if (store.blocked) return blockedScreen();
-  look(); setHidden(S().hide); setUnit(S().view); lastCur = F.cur(S());
+  look(); setHidden(!ui.show); setUnit(S().view); lastCur = F.cur(S());
   main.innerHTML = screens[ui.tab](S());
   document.querySelectorAll('nav [data-v],#gear').forEach(b => b.dataset.v === ui.tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
-  $('eye').setAttribute('aria-label', S().hide ? 'Show amounts' : 'Hide amounts');
-  $('eye').innerHTML = `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>${S().hide ? '<path d="M4 20L20 4"/>' : ''}</svg>`;
+  $('eye').setAttribute('aria-label', !ui.show ? 'Show amounts' : 'Hide amounts');
+  $('eye').innerHTML = `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>${!ui.show ? '<path d="M4 20L20 4"/>' : ''}</svg>`;
   $('cur').textContent = S().view === 'USD' ? '$' : 'IQD'; $('cur').setAttribute('aria-label', `Amounts in ${S().view}. Switch currency`);
   chrome();
 }
@@ -71,7 +71,7 @@ const swapped = m => prev => { go('home'); toast(m, () => replaceAll(prev, 'Befo
 /* ---------- what each button does ---------- */
 const A = {
   tab: v => go(v), month(v) { ui.view = shift(ui.view, +v); ui.shown = 100; render(); }, year(v) { ui.year += +v; render(); }, range(v) { ui.range = v; render(); },
-  hide: () => commit({ main: { hide: !S().hide } }), theme: v => commit({ main: { theme: v } }), lang: v => commit({ main: { lang: v } }),
+  hide() { ui.show = !ui.show; render(); }, peek() { ui.show = true; render(); Sh.peek(); }, theme: v => commit({ main: { theme: v } }), lang: v => commit({ main: { lang: v } }),
   quick: () => Mo.quickSheet(), kdrop: v => Mo.dropRow(v), alerts: () => Mo.alertSheet(),
   bankon: () => Mo.accessSheet(), bankapps: () => Mo.appSheet(), appinfo() { trip.at = Date.now(); native.appInfo(); }, bankoff() { native.setAlertApps([]); native.dropAlerts(ui.alerts.map(a => a.id)); bank(); render(); toast('Bank alerts are off'); },
   debt: () => Mo.debtSheet(), ddir(v, b) { Sh.sheet.what = v; press(b); }, dwho(v, b) { $('dWho').value = b.textContent; press(b); }, dall(v) { const x = D.people(raw()).find(p => p.p.id === ui.person); document.querySelector(`[data-act=tcur][data-v=${v}]`).click(); $('tAmt').value = plain(Math.abs(x.left[v]), v); Sh.entryNote(); },
@@ -121,7 +121,7 @@ const A = {
   },
   snapfile: () => giveFile(`purselight-restore-point-${today()}.json`, 'application/json', ui.raw), saveraw: () => giveFile(`purselight-original-${today()}.json`, 'application/json', store.blocked),
   async persist() { const ok = await askPersist(); render(); toast(ok ? 'Protected from automatic cleanup' : 'The browser said no for now. Installing the app usually helps.'); },
-  demo() { startDemo(sample(raw().lang)); go('home'); }, async undemo() { await stopDemo(); $('toast').hidden = true; go('home'); },
+  demo() { ui.show = true; startDemo(sample(raw().lang)); go('home'); }, async undemo() { ui.show = false; await stopDemo(); $('toast').hidden = true; go('home'); },
   install, update: applyUpdate,
   pinon: () => Sh.open('Set a PIN', `<label for="n1">New PIN, 6 to 10 digits</label><input id="n1" type="password" inputmode="numeric" autocomplete="off" maxlength="10"><label for="n2">Type it again</label><input id="n2" type="password" inputmode="numeric" autocomplete="off" maxlength="10"><div class="acts"><button class="pri">Set PIN</button></div>`, async () => {
     const p = latin($('n1').value); if (!/^\d{6,10}$/.test(p)) return Sh.fail('Use 6 to 10 digits.', 'n1'); if (/^(\d)\1+$/.test(p) || '01234567890'.includes(p) || '09876543210'.includes(p)) return Sh.fail('That PIN is too easy to guess.', 'n1'); if (p !== latin($('n2').value)) return Sh.fail('The two PINs are different.', 'n2');
@@ -145,7 +145,7 @@ const bioReady = () => !!native && lock.bio() && native.bio() === 'ok';
 const guard = () => native && native.hidePreview(lock.isOn());
 /* leaving: the lock goes up while the app is on its way out, so nothing is asked until it is back */
 function showLock(code = false, ask = true, leaving = false) {
-  locked = true; left = 0; document.body.classList.add('locked'); Sh.hold(); main.innerHTML = ''; $('toast').hidden = true; look();
+  locked = true; left = 0; ui.show = false; document.body.classList.add('locked'); Sh.hold(); main.innerHTML = ''; $('toast').hidden = true; look();
   document.querySelector('header').inert = document.querySelector('nav').inert = true;
   $('lock').hidden = false;
   $('lock').innerHTML = `<form><h2>Purselight is locked</h2><label for="pin">${code ? 'Recovery code' : 'PIN'}</label><input id="pin" class="${code ? 'code' : ''}" ${code ? 'autocapitalize="characters"' : 'type="password" inputmode="numeric" maxlength="10"'} autocomplete="off" enterkeyhint="go"><p class="err" role="alert" hidden></p><div class="acts"><button class="pri">Open</button></div>${!code && bioReady() ? '<button type="button" class="sec bio" data-act="biouse">Use fingerprint or face</button>' : ''}<button type="button" class="txt" data-act="${code ? 'usepin' : 'usecode'}">${code ? 'Use the PIN' : 'Forgot the PIN?'}</button></form>`;
@@ -186,7 +186,7 @@ document.addEventListener('submit', e => e.preventDefault());
 async function saveSetup() {
   const s = S(), bal = val('sBal'), budget = val('sBud'), first = !s.tx.length && !s.start && !s.budget && !s.salary, m = { salary: val('sSal'), budget, budgets: keep(budget) };
   if (bal !== Math.max(0, roundU(F.balance(s)))) m.start = bal - (F.balance(s) - s.start);
-  try { const inv = await save({ main: m }); if (first) { go('home'); askPersist().then(render); } toast('Numbers saved', () => commit(inv)); } catch (e) { chrome(); toast(e.message); }
+  try { const inv = await save({ main: m }); if (first) { ui.show = true; go('home'); askPersist().then(render); } toast('Numbers saved', () => commit(inv)); } catch (e) { chrome(); toast(e.message); }
 }
 const keep = b => Sh.keepPastBudgets(b);
 document.addEventListener('input', e => {
@@ -216,12 +216,17 @@ addEventListener('popstate', e => { if (Sh.isOpen()) Sh.close(); if (!locked) go
 window.appBack = () => { if (Sh.isOpen()) { Sh.close(); return true; } if (!locked && !store.blocked && ui.tab !== 'home') { go(ui.tab === 'person' ? 'debts' : 'home', false); return true; } if (locked || store.blocked) return false; askLeave(); return true; };
 const askLeave = () => Sh.open('Close Purselight?', `<p style="margin:0">${lock.isOn() ? 'It will lock when it closes.' : 'Everything you saved is kept.'}</p><div class="acts two"><button class="pri">Yes</button><button type="button" class="sec" data-act="close">No</button></div>`, () => { Sh.close(); if (canLock()) showLock(false, false, true); native.leave(); });
 const canLock = () => lock.isOn() && !locked && !store.blocked;
+/* Amounts are hidden each time the app is opened or left. Only the eye shows them, and that is never saved. Choosing a file or a phone setting does not count as leaving, up to 2 minutes. */
+let gap = 0;
+function cover() { if (!ui.show || store.demo) return; ui.show = false; if (locked || store.blocked) return; const y = scrollY; render(); scrollTo(0, y); Sh.peek(); }
 document.addEventListener('visibilitychange', async () => {
   document.body.classList.toggle('away', document.hidden && lock.isOn()); // nothing readable in the recent-apps view
   if (document.hidden) {
+    gap = Date.now(); if (gap - trip.at >= 3000) cover();
     autoBackup(backupText, true); if (!canLock()) return;
-    left = Date.now(); away = left - trip.at < 3000; if (!away && !lock.delay()) showLock(false, false, true); return;
+    left = gap; away = left - trip.at < 3000; if (!away && !lock.delay()) showLock(false, false, true); return;
   }
+  if (gap && Date.now() - gap >= 120000) cover(); gap = 0;
   if (locked) { if (scanning) again = true; else if (Date.now() - refused > 1500 && !$('lock').querySelector('.code') && !$('pin').value) { if (bioReady()) scan(); else $('pin').focus(); } return; }
   if (canLock() && left && Date.now() - left >= Math.max(lock.delay(), away ? 120 : 0) * 1000) return showLock(); left = 0;
   if (!locked && !store.blocked) bankBack();
