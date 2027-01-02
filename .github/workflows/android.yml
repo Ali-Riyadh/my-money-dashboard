@@ -5,6 +5,9 @@ on:
     branches: [main]
 permissions:
   contents: write
+concurrency: # a newer push stops the older run, which could otherwise finish last and replace the newer results
+  group: android
+  cancel-in-progress: true
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -15,6 +18,7 @@ jobs:
         api: [34, 36] # Android 14 and Android 16
     steps:
       - uses: actions/checkout@v4
+        with: { fetch-depth: 0 } # build.sh also builds the last release, from its own commit
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '17' }
       - uses: actions/setup-node@v4
