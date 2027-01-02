@@ -1,6 +1,7 @@
 // Runs the built app on an emulator and checks that data survives everything it should. Usage: node test.mjs out-folder
 import { execFileSync } from 'child_process'; import fs from 'fs';
 const OUT = process.argv[2], PKG = 'io.github.aliriyadh.mymoney', AUTO = '/sdcard/Documents/Purselight', res = []; let ws, id = 0; const died = [];
+const [, CODE, NAME] = fs.readFileSync(new URL('AndroidManifest.xml', import.meta.url), 'utf8').match(/versionCode="(\d+)" android:versionName="([\d.]+)"/);
 const adb = (...a) => execFileSync('adb', a, { encoding: 'utf8', maxBuffer: 1e8 }), sh = c => { try { return adb('shell', c); } catch (e) { return (e.stdout || '') + (e.stderr || ''); } }, sleep = ms => new Promise(r => setTimeout(r, ms));
 const ok = (c, m) => { res.push((c ? 'ok   ' : 'FAIL ') + m); console.log(res.at(-1)); };
 const shot = n => fs.writeFileSync(`${OUT}/${n}.png`, execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1e8 }));
@@ -88,7 +89,7 @@ try {
   sh('settings put global hide_error_dialogs 1'); sh('logcat -G 16M'); // the test phone's own "not responding" popups would swallow taps; freezes of this app are checked at the end
   await sleep(150000); // a new emulator restarts Google services in its first minutes, which closes apps that use them
   adb('install', `${OUT}/previous-debug.apk`); await start(); await load(data); await click('dialog .pri'); await sleep(2500); ok((await text()).includes(BAL) && (await js("document.querySelector('h1').innerText")) === 'Purselight', 'previous version has data'); await stop();
-  adb('install', '-r', `${OUT}/app-debug.apk`); await start(); ok((await js("document.querySelector('h1').innerText")) === 'Purselight' && (await text()).includes(BAL), 'updating over it keeps the data'); ok(/versionCode=9 .*targetSdk=36/.test(sh(`dumpsys package ${PKG}`)), 'version 4.4.1 for Android 16'); await stop(); adb('uninstall', PKG);
+  adb('install', '-r', `${OUT}/app-debug.apk`); await start(); ok((await js("document.querySelector('h1').innerText")) === 'Purselight' && (await text()).includes(BAL), 'updating over it keeps the data'); ok(new RegExp(`versionCode=${CODE} .*targetSdk=36`).test(sh(`dumpsys package ${PKG}`)), `version ${NAME} (${CODE}) for Android 16`); await stop(); adb('uninstall', PKG);
   had = autoFile().n; adb('install', '-r', `${OUT}/app-debug.apk`);
   ok(!/INTERNET/.test(sh(`dumpsys package ${PKG}`)), 'no internet permission');
   await start(); ok((await text()).includes('Start with what you have'), 'opens empty'); ok((await js("document.getElementById('status').innerText")).includes('Saved on this phone'), 'database works'); shot('1-first');

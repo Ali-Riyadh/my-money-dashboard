@@ -29,8 +29,13 @@ make() { # name, extra aapt2 options
 make app-debug --debug-mode; make app-unsigned
 keytool -genkeypair -keystore "$W/k" -storepass testtest -alias t -keyalg RSA -keysize 2048 -validity 9999 -dname CN=test 2>/dev/null
 cp "$OUT/app-unsigned.apk" "$OUT/app-release-test.apk"
-cp previous-debug.apk "$OUT/previous-debug.apk" # the last version, to test updating over it
-for f in app-debug app-release-test previous-debug; do "$TOOLS/apksigner" sign --v4-signing-enabled false --ks "$W/k" --ks-pass pass:testtest "$OUT/$f.apk"; done
+# The last released version is built again from its own commit, to test updating over it
+if [ -z "${SKIP_PREVIOUS:-}" ]; then
+  git -C .. cat-file -e "$(cat previous-release.txt)^{commit}" || { echo "previous-release.txt names a commit that is not here. Is the whole history checked out?" >&2; exit 1; }
+  mkdir "$W/prev"; git -C .. archive "$(cat previous-release.txt)" | tar -x -C "$W/prev"
+  SKIP_PREVIOUS=1 bash "$W/prev/android/build.sh" "$W/prev-out" >/dev/null; cp "$W/prev-out/app-debug.apk" "$OUT/previous-debug.apk"
+fi
+for f in app-debug app-release-test ${SKIP_PREVIOUS:-previous-debug}; do [ "$f" != 1 ] || continue; "$TOOLS/apksigner" sign --v4-signing-enabled false --ks "$W/k" --ks-pass pass:testtest "$OUT/$f.apk"; done
 cp "$TOOLS/lib/apksigner.jar" "$OUT/"
 # The Google Play file (app bundle), plus an apk made from it the way Google Play does, for testing
 "$TOOLS/aapt2" link --proto-format -I "$JAR" --manifest AndroidManifest.xml -A "$W/assets" -o "$W/base.zip" "$W/res.zip"
