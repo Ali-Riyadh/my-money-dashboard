@@ -8,7 +8,7 @@ export const setHidden = v => { hidden = !!v; };
 export const setUnit = c => { unit = c; };
 export const unitName = () => unit;
 export const roundU = (n, u = unit) => u === 'USD' ? Math.round(n * 100) / 100 : Math.round(n);
-export const plain = (n, u = unit) => (u === 'USD' ? n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : Math.round(n).toLocaleString('en-US')).replace(/^-(0|0\.00)$/, '$1');
+export const plain = (n, u = unit) => (n = Number(n) || 0, u === 'USD' ? n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : Math.round(n).toLocaleString('en-US')).replace(/^-(0|0\.00)$/, '$1');
 export const fmt = (n, u = unit) => hidden ? '•••••' : u === 'USD' ? plain(n, u).replace(/^(-?)/, '$1$') : plain(n, u);
 export const withCur = (n, u = unit) => fmt(n, u) + (u === 'IQD' ? ar ? ' د.ع' : ' IQD' : '');
 export const short = n => {

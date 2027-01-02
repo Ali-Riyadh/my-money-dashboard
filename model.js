@@ -28,9 +28,15 @@ export const blank = () => ({
 export const mainOf = ({ tx, ...main }) => main;
 
 const isObj = x => !!x && typeof x === 'object' && !Array.isArray(x);
-const pos = x => { x = typeof x === 'string' ? Number(x.replace(/,/g, '')) : Number(x); return isFinite(x) && x > 0 ? x : 0; };
+const MOST = 1e15; // above this a number is damage, and sums would stop being exact
+const number = x => { x = typeof x === 'string' ? Number(x.replace(/,/g, '')) : typeof x === 'number' ? x : NaN; return Math.abs(x) <= MOST ? x : NaN; };
+const pos = x => { x = number(x); return x > 0 ? x : 0; };
+const empty = x => x == null || x === '' || x === false || Number(x) === 0;
 const text = x => typeof x === 'string' ? x : x == null ? '' : String(x);
 const list = x => Array.isArray(x) ? x : [];
+const CURRENCY = ['IQD', 'USD'];
+// Entries without a type are spending, as in the first version. Any other unknown type is kept aside: guessing could turn income into spending.
+const usable = t => isDate(t.date) && !!pos(t.amount) && (!t.type || t.type === 'inc' || t.type === 'exp');
 export const FREQ = { daily: 'Every day', weekly: 'Every week', monthly: 'Every month', yearly: 'Every year' };
 
 /* Turns any older or imported data into the current structure.
@@ -40,13 +46,18 @@ export function upgrade(old) {
   if (!isObj(old)) throw new Error('This is not dashboard data.');
   if (Number(old.v) > VERSION) throw Object.assign(new Error('This data was saved by a newer version of the dashboard.'), { newer: true });
   const { app, exportedAt, ...src } = old; // labels added to backup files only
+  if (src.base != null && src.base !== '' && !CURRENCY.includes(src.base)) throw new Error('This data uses a currency that this version does not know.');
   const s = { ...src, ...blank() }; // unknown fields from src stay, known ones are filled in below
   const unread = list(src.unread).slice();
   const park = (kind, value) => unread.push({ kind, value });
+  // A known field in a shape this version cannot use is kept aside whole, so that nothing disappears without a trace
+  for (const k of ['cats', 'bills', 'goals', 'rules', 'people', 'debts', 'unread']) if (src[k] != null && !Array.isArray(src[k])) park('field', { [k]: src[k] });
+  for (const k of ['budgets', 'cycles']) if (src[k] != null && !isObj(src[k]) && !(Array.isArray(src[k]) && !src[k].length)) park('field', { [k]: src[k] });
+  for (const k of ['salary', 'budget', 'saveTarget', 'rate']) if (!empty(src[k]) && !pos(src[k])) park('field', { [k]: src[k] });
 
-  s.start = isFinite(Number(src.start)) ? Number(src.start) : 0;
+  s.start = number(src.start) || 0; if (!empty(src.start) && !s.start) park('field', { start: src.start });
   s.salary = pos(src.salary); s.budget = pos(src.budget); s.saveTarget = pos(src.saveTarget);
-  if (isObj(src.budgets)) for (const k in src.budgets) if (isMonth(k) && pos(src.budgets[k])) s.budgets[k] = pos(src.budgets[k]);
+  if (isObj(src.budgets)) for (const k in src.budgets) if (isMonth(k) && pos(src.budgets[k])) s.budgets[k] = pos(src.budgets[k]); else if (!empty(src.budgets[k])) park('budget', { [k]: src.budgets[k] });
 
   // cycles: budget months that started when the salary came instead of on the 1st. {d: day, t: moment, compared with entry ids}
   if (isObj(src.cycles)) for (const k in src.cycles) { const c = src.cycles[k]; if (isMonth(k) && isObj(c) && isDate(c.d) && isFinite(Number(c.t))) s.cycles[k] = { ...c, t: Number(c.t) }; else park('budget start', { [k]: c }); }
@@ -64,19 +75,25 @@ export function upgrade(old) {
   const used = new Set();
   const id = x => { x = Number(x); if (!isFinite(x) || !x || used.has(x)) do x = uid(); while (used.has(x)); used.add(x); return x; };
   const day = x => Math.min(31, Math.max(1, Math.round(Number(x)) || 1));
+  // What was paid in the other currency, {cur, amount, rate}. Anything else is kept aside, and the record itself stays.
+  const paid = (r, key) => {
+    const o = r[key]; if (o == null) return r;
+    if (isObj(o) && CURRENCY.includes(o.cur) && pos(o.amount)) { r[key] = { ...o, amount: pos(o.amount) }; if ('rate' in o) r[key].rate = pos(o.rate); return r; }
+    park('paid amount', { id: r.id, [key]: o }); delete r[key]; return r;
+  };
   const each = (key, kind, ok, map) => { for (const r of list(src[key])) { if (isObj(r) && ok(r)) s[key].push(map(r)); else if (r != null) park(kind, r); } };
 
   each('bills', 'bill', b => pos(b.amount), b => ({ ...b, id: id(b.id), name: text(b.name) || 'Bill', amount: pos(b.amount), day: day(b.day), cat: cat(b.cat), skip: isMonth(b.skip) ? b.skip : '', from: isMonth(b.from) ? b.from : '' }));
   each('goals', 'goal', g => pos(g.target), g => ({ ...g, id: id(g.id), name: text(g.name) || 'Goal', target: pos(g.target), saved: pos(g.saved), by: isMonth(g.by) ? g.by : '' }));
   each('rules', 'repeating entry', r => pos(r.amount) && FREQ[r.freq] && isDate(r.start), r => ({ ...r, id: id(r.id), type: r.type === 'inc' ? 'inc' : 'exp', amount: pos(r.amount), note: text(r.note), cat: cat(r.cat), n: Math.max(1, Math.round(Number(r.n)) || 1), paused: !!r.paused }));
-  each('tx', 'entry', t => isDate(t.date) && pos(t.amount), t => {
+  each('tx', 'entry', usable, t => {
     const r = { ...t, id: id(t.id), date: t.date, type: t.type === 'inc' ? 'inc' : 'exp', amount: pos(t.amount), note: text(t.note) };
     if (r.type === 'exp') r.cat = cat(t.cat, r.note);
-    return r;
+    return paid(r, 'orig');
   });
   // people and what was lent, borrowed and paid back. A record without a known person gets one, so it is never lost.
   each('people', 'person', p => text(p.name).trim(), p => ({ ...p, id: id(p.id), name: text(p.name).trim() }));
-  each('debts', 'debt', d => isDate(d.date) && pos(d.amount) && ['in', 'out'].includes(d.dir), d => ({ ...d, id: id(d.id), who: Number(d.who) || 0, amount: pos(d.amount), note: text(d.note) }));
+  each('debts', 'debt', d => isDate(d.date) && pos(d.amount) && ['in', 'out'].includes(d.dir), d => paid(paid({ ...d, id: id(d.id), who: Number(d.who) || 0, amount: pos(d.amount), note: text(d.note) }, 'orig'), 'owe'));
   for (const d of s.debts) if (!s.people.some(p => p.id === d.who)) { if (!d.who) d.who = id(0); s.people.push({ id: d.who, name: '?' }); }
   s.unread = unread;
   s.rev = Math.max(0, Math.round(Number(src.rev)) || 0);
@@ -96,8 +113,10 @@ export function verify(old, s) {
   if (count('bills') !== s.bills.length + parked('bill')) bad.push('The number of bills does not match.');
   if (count('goals') !== s.goals.length + parked('goal')) bad.push('The number of goals does not match.');
   if (count('debts') !== s.debts.length + parked('debt')) bad.push('The number of debts does not match.');
-  const usable = list(old.tx).filter(t => isObj(t) && isDate(t.date) && pos(t.amount)).map(t => ({ type: t.type, amount: pos(t.amount) }));
-  if (Math.abs((Number(old.start) || 0) + net(usable) - s.start - net(s.tx)) > 0.001) bad.push('The balance does not match.');
+  if (count('rules') !== s.rules.length + parked('repeating entry')) bad.push('The number of repeating entries does not match.');
+  if (count('people') > s.people.length + parked('person') || count('cats') > s.cats.length + parked('category')) bad.push('The number of people or categories does not match.');
+  const counted = list(old.tx).filter(t => isObj(t) && usable(t)).map(t => ({ type: t.type, amount: pos(t.amount) }));
+  if (Math.abs((number(old.start) || 0) + net(counted) - s.start - net(s.tx)) > 0.001) bad.push('The balance does not match.');
   if (pos(old.salary) !== s.salary || pos(old.budget) !== s.budget) bad.push('The salary or allocation does not match.');
   for (const k of Object.keys(old)) if (!['app', 'exportedAt'].includes(k) && !(k in s)) bad.push(`The field "${k}" is missing.`);
   if (new Set(s.tx.map(t => t.id)).size !== s.tx.length) bad.push('Two entries share one id.');

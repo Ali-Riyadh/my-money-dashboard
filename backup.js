@@ -22,7 +22,7 @@ export function summary(S) {
 }
 const cell = s => { s = String(s).replace(/\r?\n/g, ' '); if (/^[=+\-@\t]/.test(s)) s = "'" + s; return `"${s.replace(/"/g, '""')}"`; };
 export const csvText = S => '\ufeff' + [...['Date', 'Type', 'Category', 'Description', 'Details'].map(tr), `${tr('Amount')} ${tr(S.base)}`, tr('Paid amount'), tr('Paid currency')].join(',') + '\r\n' + [...S.tx, ...S.debts.filter(d => !d.off).map(d => ({ ...d, type: d.dir === 'in' ? 'inc' : 'exp', debt: (S.people.find(p => p.id === d.who) || { name: '' }).name }))].sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id)
-  .map(t => [t.date, tr('debt' in t ? t.type === 'inc' ? 'Debt, money in' : 'Debt, money out' : t.type === 'inc' ? 'Income' : 'Spending'), 'debt' in t ? cell(t.debt) : t.type === 'inc' ? '' : cell(catName(S, t.cat)), cell(t.note), cell(t.desc || ''), t.type === 'inc' ? t.amount : -t.amount, t.orig ? t.orig.amount : t.amount, tr(t.orig ? t.orig.cur : S.base)].join(',')).join('\r\n');
+  .map(t => [t.date, cell(tr('debt' in t ? t.type === 'inc' ? 'Debt, money in' : 'Debt, money out' : t.type === 'inc' ? 'Income' : 'Spending')), 'debt' in t ? cell(t.debt) : t.type === 'inc' ? '' : cell(catName(S, t.cat)), cell(t.note), cell(t.desc || ''), t.type === 'inc' ? t.amount : -t.amount, t.orig ? t.orig.amount : t.amount, tr(t.orig ? t.orig.cur : S.base)].join(',')).join('\r\n');
 
 /* On a phone the share sheet opens when the browser allows that file type, otherwise it is a download. */
 export async function giveFile(name, type, text) {
